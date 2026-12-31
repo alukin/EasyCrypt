@@ -19,10 +19,8 @@ package ua.cn.al.easycrypt;
 
 import java.security.MessageDigest;
 import java.util.Arrays;
-import javax.crypto.SecretKeyFactory;
-import javax.crypto.spec.PBEKeySpec;
 import java.security.NoSuchAlgorithmException;
-import java.security.spec.InvalidKeySpecException;
+import ua.cn.al.easycrypt.impl.Pbkdf2;
 
 /**
  * Interface to digesters
@@ -122,17 +120,10 @@ public interface Digester {
                  + CryptoParams.PBKDF2_ITERATIONS);
       }
       char[] password = passPhrase.toCharArray();
-      PBEKeySpec spec = null;
       try {
-         spec = new PBEKeySpec(password, salt, iterations, CryptoParams.PBKDF2_KEYELEN);
-         SecretKeyFactory factory = SecretKeyFactory.getInstance(CryptoParams.PBKDF2_KEY_DERIVATION_FN);
-         return factory.generateSecret(spec).getEncoded();
-      } catch (NoSuchAlgorithmException | InvalidKeySpecException ex) {
-         throw new CryptoNotValidException("Unable to derive PBKDF2 key", ex);
+         return Pbkdf2.derive(password, salt, iterations, CryptoParams.PBKDF2_KEYELEN,
+                 CryptoParams.PBKDF2_KEY_DERIVATION_FN);
       } finally {
-         if (spec != null) {
-            spec.clearPassword();
-         }
          Arrays.fill(password, '\0');
       }
    }

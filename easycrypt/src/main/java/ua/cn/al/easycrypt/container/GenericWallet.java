@@ -30,6 +30,9 @@ import java.io.FileOutputStream;
 import java.io.IOException;
 import java.io.InputStream;
 import java.io.OutputStream;
+import java.nio.file.Files;
+import java.nio.file.Path;
+import java.nio.file.StandardCopyOption;
 import java.security.SecureRandom;
 import java.util.Objects;
 
@@ -82,7 +85,7 @@ public class GenericWallet<T> {
     }
 
     /**
-     * Get only open data.
+     * Reads unauthenticated open data from either wallet format.
      *
      * @param path
      * @throws FileNotFoundException
@@ -98,7 +101,7 @@ public class GenericWallet<T> {
     }
 
     /**
-     * Get only open data.
+     * Reads unauthenticated open data from either wallet format and closes the input.
      *
      * @throws FileNotFoundException
      * @throws IOException
@@ -119,15 +122,33 @@ public class GenericWallet<T> {
     public void openStream(InputStream is, byte[] key) throws IOException, CryptoNotValidException {
         CryptedContainer c = new CryptedContainer();
         try {
-            byte[] data = c.read(is, key);
-            openData = c.getOpenData();
-            container_iv = c.getFullIV();
-            wallet = mapper.readValue(data, walletModelClass);
+            readWallet(c, c.read(is, key));
         } catch (IOException | CryptoNotValidException e) {
             //try to read open data anyway and re-throw
             openData = c.getOpenData();
             throw e;
         }
+    }
+
+    /** Opens a versioned passphrase wallet using the KDF settings in the file. */
+    public void openFileWithPassphrase(String path, char[] passphrase) throws IOException, CryptoNotValidException {
+        try (var input = Files.newInputStream(Path.of(path))) {
+            openStreamWithPassphrase(input, passphrase);
+        }
+    }
+
+    /** Opens a versioned passphrase wallet and leaves the input stream open. */
+    public void openStreamWithPassphrase(InputStream input, char[] passphrase)
+            throws IOException, CryptoNotValidException {
+        var container = new CryptedContainer();
+        readWallet(container, container.readWithPassphrase(input, passphrase));
+    }
+
+    private void readWallet(CryptedContainer container, byte[] data) throws IOException {
+        T decodedWallet = mapper.readValue(data, walletModelClass);
+        openData = container.getOpenData();
+        container_iv = container.getFullIV();
+        wallet = decodedWallet;
     }
 
     /** Saves a wallet with a fresh, random 96-bit IV. */
@@ -142,6 +163,34 @@ public class GenericWallet<T> {
         CryptedContainer c = new CryptedContainer();
         c.setOpenData(openData);
         c.save(os, mapper.writeValueAsBytes(wallet), key);
+    }
+
+    /** Saves a passphrase wallet using an atomic file replacement. */
+    public void saveFileWithPassphrase(String path, char[] passphrase) throws IOException, CryptoNotValidException {
+        Path destination = Path.of(path).toAbsolutePath();
+        Path temporary = Files.createTempFile(destination.getParent(), ".easycrypt-", ".wallet");
+        try {
+            try (var output = Files.newOutputStream(temporary)) {
+                saveStreamWithPassphrase(output, passphrase);
+            }
+            Files.move(temporary, destination, StandardCopyOption.ATOMIC_MOVE, StandardCopyOption.REPLACE_EXISTING);
+        } finally {
+            Files.deleteIfExists(temporary);
+        }
+    }
+
+    /** Saves a passphrase wallet with the default PBKDF2 work factor. */
+    public void saveStreamWithPassphrase(OutputStream output, char[] passphrase)
+            throws IOException, CryptoNotValidException {
+        saveStreamWithPassphrase(output, passphrase, WalletKdf.DEFAULT_ITERATIONS);
+    }
+
+    /** Saves a passphrase wallet with a stored work factor between 600,000 and 2,000,000 iterations. */
+    public void saveStreamWithPassphrase(OutputStream output, char[] passphrase, int iterations)
+            throws IOException, CryptoNotValidException {
+        var container = new CryptedContainer();
+        container.setOpenData(openData);
+        container.saveWithPassphrase(output, mapper.writeValueAsBytes(wallet), passphrase, iterations);
     }
 
     /** @deprecated Use {@link #saveFile(String, byte[])} for new wallets. */

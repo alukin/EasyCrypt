@@ -15,11 +15,9 @@
  */
 package ua.cn.al.easycrypt.container;
 
-import ua.cn.al.easycrypt.CryptoConfig;
 import ua.cn.al.easycrypt.CryptoNotValidException;
 import ua.cn.al.easycrypt.CryptoFactory;
 import ua.cn.al.easycrypt.CryptoParams;
-import ua.cn.al.easycrypt.dataformat.AEADPlain;
 import ua.cn.al.easycrypt.dataformat.AEADCiphered;
 import java.io.ByteArrayInputStream;
 import java.io.ByteArrayOutputStream;
@@ -42,16 +40,24 @@ import ua.cn.al.easycrypt.SymCryptor;
 public class CryptedContainer {
 
     public static final byte[] FILE_MAGIC = {0x0F, 0x0B, 0x0C, 0x69};
+    private static final byte[] PASSPHRASE_MAGIC = {'E', 'C', 'W', 'P'};
     public static final int MAGIC_SIZE = 4;
     public static final int SALT_SIZE = 4; //IV=salt+nonce
     public static final int IV_SIZE = 12; // 4 bytes of salt and 8 bytes of explicit nonce in AEADMEssage
     public static final int BUF_SIZE = 4096;
     public static final int MAX_SIZE = BUF_SIZE * 1024 * 8; //32M
+    private static final int MAX_FRAME_SIZE = IV_SIZE + 2 * Integer.BYTES + AEADCiphered.MAX_MSG_SIZE;
+    private static final CryptoParams FORMAT_PARAMS = new CryptoParams.CryptoParamsBuilder()
+            .symCipher("AES/GCM/NoPadding")
+            .gcmAuthTagLenBits(128)
+            .aesIvLen(IV_SIZE)
+            .aesGcmSaltLen(SALT_SIZE)
+            .aesGcmNonceLen(IV_SIZE - SALT_SIZE)
+            .aesKeyLen(32)
+            .build();
+    private static final CryptoFactory FORMAT_FACTORY = CryptoFactory.newInstance(FORMAT_PARAMS);
     private byte[] openData;
     private byte[] IV;
-    
-    private final CryptoParams params = CryptoConfig.createDefaultParams();
-    private final CryptoFactory cryptoFactory =  CryptoFactory.newInstance(params);
 
     /**
      * Sets open data for container
@@ -98,11 +104,35 @@ public class CryptedContainer {
      * @throws CryptoNotValidException
      */
     public byte[] read(InputStream is, byte[] key) throws IOException, CryptoNotValidException {
-        byte[] data = readPayload(is);
-        SymCryptor symCryptor = cryptoFactory.getSymCryptor();
-        symCryptor.setKey(key);
-        AEADPlain result = symCryptor.decryptWithAEAData(data);
-        return gzipUncompress(result.decrypted);
+        Payload payload = readPayload(is);
+        if (payload.kdf() != null) {
+            throw new CryptoNotValidException("Use the passphrase reader for this encrypted container");
+        }
+        return gzipUncompress(decrypt(payload.frame(), key));
+    }
+
+    /** Opens a versioned passphrase container using its stored KDF metadata. */
+    public byte[] readWithPassphrase(InputStream is, char[] passphrase) throws IOException, CryptoNotValidException {
+        Payload payload = readPayload(is);
+        if (payload.kdf() == null) {
+            throw new CryptoNotValidException("Use the original raw key to open this encrypted container");
+        }
+        byte[] key = payload.kdf().deriveKey(passphrase);
+        try (var gzip = new GZIPInputStream(new ByteArrayInputStream(decrypt(payload.frame(), key)))) {
+            byte[] plain = gzip.readNBytes(MAX_SIZE + 1);
+            if (plain.length > MAX_SIZE) {
+                throw new CryptoNotValidException("Decompressed passphrase container exceeds the size limit");
+            }
+            return plain;
+        } finally {
+            Arrays.fill(key, (byte) 0);
+        }
+    }
+
+    private byte[] decrypt(byte[] frame, byte[] key) throws CryptoNotValidException {
+        SymCryptor cryptor = FORMAT_FACTORY.getSymCryptor();
+        cryptor.setKey(key);
+        return cryptor.decryptWithAEAData(frame).decrypted;
     }
 
     /**
@@ -118,8 +148,18 @@ public class CryptedContainer {
         return openData;
     }
 
-    private byte[] readPayload(InputStream is) throws IOException, CryptoNotValidException {
+    private Payload readPayload(InputStream is) throws IOException, CryptoNotValidException {
+        openData = null;
+        IV = null;
         byte[] magic = is.readNBytes(MAGIC_SIZE);
+        if (Arrays.equals(magic, PASSPHRASE_MAGIC)) {
+            byte[] data = readFrame(is);
+            AEADCiphered msg = AEADCiphered.fromBytes(data, FORMAT_PARAMS);
+            WalletKdf kdf = WalletKdf.read(msg.aatext);
+            IV = msg.getIV();
+            openData = WalletKdf.openData(msg.aatext);
+            return new Payload(data, kdf);
+        }
         if (!Arrays.equals(magic, FILE_MAGIC)) {
             throw new CryptoNotValidException("Invalid encrypted container magic");
         }
@@ -127,23 +167,54 @@ public class CryptedContainer {
         if (salt.length != SALT_SIZE) {
             throw new CryptoNotValidException("Truncated encrypted container IV prefix");
         }
-        int maxPayload = IV_SIZE + 2 * Integer.BYTES + AEADCiphered.MAX_MSG_SIZE;
-        byte[] data = is.readNBytes(maxPayload + 1);
-        if (data.length > maxPayload) {
-            throw new CryptoNotValidException("Maximum size of container exceeded");
-        }
-        AEADCiphered msg = AEADCiphered.fromBytes(data, params);
+        byte[] data = readFrame(is);
+        AEADCiphered msg = AEADCiphered.fromBytes(data, FORMAT_PARAMS);
         composeIV(salt, msg.getExplicitNonce());
         openData = msg.aatext;
         System.arraycopy(salt, 0, data, 0, SALT_SIZE);
+        return new Payload(data, null);
+    }
+
+    private byte[] readFrame(InputStream is) throws IOException, CryptoNotValidException {
+        byte[] data = is.readNBytes(MAX_FRAME_SIZE + 1);
+        if (data.length > MAX_FRAME_SIZE) {
+            throw new CryptoNotValidException("Maximum size of container exceeded");
+        }
         return data;
     }
 
+    private record Payload(byte[] frame, WalletKdf kdf) {}
+
     /** Saves a container with a fresh, random 96-bit IV. */
     public void save(OutputStream os, byte[] plain, byte[] key) throws IOException, CryptoNotValidException {
-        SymCryptor cryptor = cryptoFactory.getSymCryptor();
+        SymCryptor cryptor = FORMAT_FACTORY.getSymCryptor();
         cryptor.setKey(key);
         writeContainer(os, plain, cryptor);
+    }
+
+    /** Saves a versioned passphrase container with authenticated KDF metadata. */
+    public void saveWithPassphrase(OutputStream os, byte[] plain, char[] passphrase, int iterations)
+            throws IOException, CryptoNotValidException {
+        WalletKdf kdf = WalletKdf.generate(iterations);
+        if (plain.length > MAX_SIZE || (openData != null && openData.length > AEADCiphered.MAX_MSG_SIZE)) {
+            throw new CryptoNotValidException("Passphrase container exceeds the size limit");
+        }
+        byte[] compressed = gzipCompress(plain);
+        byte[] aad = kdf.associatedData(openData == null ? new byte[0] : openData);
+        int tagBytes = FORMAT_PARAMS.getGcmAuthTagLenBits() / Byte.SIZE;
+        if ((long) aad.length + compressed.length + tagBytes > AEADCiphered.MAX_MSG_SIZE) {
+            throw new CryptoNotValidException("Passphrase container frame exceeds the size limit");
+        }
+        byte[] key = kdf.deriveKey(passphrase);
+        try {
+            SymCryptor cryptor = FORMAT_FACTORY.getSymCryptor();
+            cryptor.setKey(key);
+            byte[] frame = cryptor.encryptWithAEAData(compressed, aad).toBytes();
+            os.write(PASSPHRASE_MAGIC);
+            os.write(frame);
+        } finally {
+            Arrays.fill(key, (byte) 0);
+        }
     }
 
     /**
@@ -159,7 +230,7 @@ public class CryptedContainer {
      */
     @Deprecated
     public void save(OutputStream os, byte[] plain, byte[] key, byte[] IV) throws IOException, CryptoNotValidException {
-        SymCryptor cryptor = cryptoFactory.getSymCryptor();
+        SymCryptor cryptor = FORMAT_FACTORY.getSymCryptor();
         cryptor.saltInMessage(false);
         cryptor.setIV(IV);
         cryptor.setKey(key);

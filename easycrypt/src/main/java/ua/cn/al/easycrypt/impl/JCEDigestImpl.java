@@ -19,12 +19,8 @@ import ua.cn.al.easycrypt.CryptoNotValidException;
 import ua.cn.al.easycrypt.CryptoParams;
 import ua.cn.al.easycrypt.Digester;
 
-import javax.crypto.SecretKey;
-import javax.crypto.SecretKeyFactory;
-import javax.crypto.spec.PBEKeySpec;
 import java.security.MessageDigest;
 import java.security.NoSuchAlgorithmException;
-import java.security.spec.InvalidKeySpecException;
 
 /**
  * Digesters
@@ -145,20 +141,9 @@ public class JCEDigestImpl implements Digester {
                     + CryptoParams.PBKDF2_ITERATIONS);
         }
         char[] password = passPhrase.toCharArray();
-        PBEKeySpec spec = null;
         try {
-            SecretKeyFactory skf = SecretKeyFactory.getInstance(algorithm);
-            spec = new PBEKeySpec(password, salt, iterations, keyLengthBits);
-            SecretKey key = skf.generateSecret(spec);
-            return key.getEncoded();
-        } catch (NoSuchAlgorithmException ex) {
-            throw new CryptoNotValidException("PBKDF2 algorithm is unavailable: " + algorithm, ex);
-        } catch (InvalidKeySpecException ex) {
-            throw new CryptoNotValidException("Invalid parameters for PBKDF2", ex);
+            return Pbkdf2.derive(password, salt, iterations, keyLengthBits, algorithm);
         } finally {
-            if (spec != null) {
-                spec.clearPassword();
-            }
             java.util.Arrays.fill(password, '\0');
         }
     }

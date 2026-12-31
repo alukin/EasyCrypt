@@ -39,11 +39,11 @@ Publish only the reusable `easycrypt` and `easycrypt-identity` libraries for pub
 
 ## 1. Correct password-based key derivation
 
-**Status:** Implemented in the library API. New-key derivation uses PBKDF2-HMAC-SHA256 with 600,000 iterations and requires a 16-byte minimum salt. The former low-iteration API remains deprecated for existing data. Callers must persist KDF parameters themselves because `CryptedContainer` receives a raw key and its IV salt is not KDF metadata.
+**Status:** Implemented. New-key derivation uses PBKDF2-HMAC-SHA256 with 600,000 iterations and requires a 16-byte minimum salt. New passphrase wallets store the format version, KDF algorithm, salt, and iteration count as authenticated metadata. Raw-key wallets and the historical derivation remain readable. [Passphrase wallet migration](easycrypt/README.md#passphrase-derived-keys)
 
 - Keep new derivations at a suitably costly, documented work factor with an explicit-iteration overload; avoid baking the count into the implementation.
-- Require a random salt of at least 16 bytes for the new API and provide a salt-generation helper.
-- Preserve the old 16-iteration derivation as a deprecated compatibility method. New data must record algorithm, salt, and iteration count alongside the ciphertext at the application layer.
+- Generate a fresh 16-byte salt for every passphrase wallet save and provide a salt-generation helper for callers using raw keys.
+- Preserve the old 16-iteration derivation as a deprecated compatibility method. The passphrase format carries its KDF settings, and raw-key callers retain any external settings needed to reopen existing files.
 - Reject invalid passwords, salts, and iteration values, clear temporary password material and `PBEKeySpec` state, and report unavailable algorithms as exceptions rather than returning `null`.
 
 **Acceptance criteria:** The new API uses documented parameters and can reproduce derived keys from retained metadata; legacy key derivation remains explicitly callable; invalid input produces a documented exception rather than `null` or an unchecked failure.
@@ -127,7 +127,7 @@ Publish only the reusable `easycrypt` and `easycrypt-identity` libraries for pub
 2. Restructure Maven packaging and release metadata; validate generated artifacts without publishing them.
 3. Agree on compatibility requirements for existing encrypted messages and RSA ciphertexts.
 4. Fix and validate AES-GCM nonce handling and AEAD parsing.
-5. Introduce versioned KDF metadata and stronger password derivation defaults.
+5. Add versioned KDF metadata to passphrase wallets and preserve the raw-key reader.
 6. Replace or constrain RSA encryption and document migration behavior.
 7. Fix keystore lifecycle/status behavior and clarify certificate validation.
 8. Align the Java version and module documentation with the final implementation.
