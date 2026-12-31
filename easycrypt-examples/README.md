@@ -10,7 +10,7 @@ Use JDK 25 LTS with current security updates. From the repository root, run `./m
 
 `StreamingExample` shows bounded AES-GCM decryption that verifies the tag before returning plaintext.
 
-`PostQuantumExample` creates an ML-KEM-768 recipient certificate signed with JDK ML-DSA-65, verifies its signature with the issuer key, and performs a Bouncy Castle CMS AuthEnvelopedData round trip using HKDF-SHA256, AES-256 key wrap, and AES-256-GCM. It uses temporary keys generated in memory and demonstrates [RFC 9936](https://www.rfc-editor.org/rfc/rfc9936.html) and [RFC 9881](https://www.rfc-editor.org/rfc/rfc9881.html). Production integration still needs certificate trust validation, key storage, and interoperability verification with the intended recipients.
+`PostQuantumExample` creates an ML-KEM-768 recipient certificate signed by an ML-DSA-65 test CA and validates the chain against that CA. It uses temporary keys generated in memory and round-trips the message with Bouncy Castle CMS AuthEnvelopedData, HKDF-SHA256, AES-256 key wrap, and AES-256-GCM. [RFC 9936](https://www.rfc-editor.org/rfc/rfc9936.html) · [RFC 9881](https://www.rfc-editor.org/rfc/rfc9881.html)
 
 From the repository root:
 
@@ -18,3 +18,13 @@ From the repository root:
 ./mvnw -pl easycrypt-examples -am install
 ./mvnw -pl easycrypt-examples exec:java -Dexec.mainClass=ua.cn.al.easycrypt.examples.PostQuantumExample
 ```
+
+### OpenSSL interoperability
+
+With OpenSSL 4.0.4 on `PATH`, run the opt-in tests from the repository root:
+
+```sh
+./mvnw -pl easycrypt-examples -am verify -Deasycrypt.test.openssl=true
+```
+
+Each implementation validates the other's ML-DSA-65 certificate chain and decrypts its CMS envelope. The tests check the encoded algorithm identifiers and the recovered binary payload. OpenSSL generates test-only keys in the test's temporary directory. Production integration needs a deployment-specific trust and revocation policy, key storage, and tests with the intended recipients. [OpenSSL CMS documentation](https://docs.openssl.org/4.0/man1/openssl-cms/)

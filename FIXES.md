@@ -113,7 +113,7 @@ Publish only the reusable `easycrypt` and `easycrypt-identity` libraries for pub
 ## Phase 8: Authenticate stream input and prepare post-quantum migration
 
 - **Implemented.** `CryptoFactory.decryptAuthenticated` accepts a bounded AES-GCM stream and returns plaintext only after tag verification. The older cipher input stream is deprecated. A compatibility test opens a wallet created with the historical passphrase derivation.
-- **Prototyped.** `PostQuantumExample` exercises an ML-KEM-768 CMS envelope and an ML-DSA-65 recipient certificate using Java 25 and Bouncy Castle. Validate with the intended external recipients and define key storage, trust policy, and rollout before making it a library feature.
+- **Interoperability verified.** `PostQuantumExample` uses an ML-KEM-768 CMS envelope and an ML-DSA-65 test CA. The opt-in tests verify both envelope directions and both certificate chains with OpenSSL 4.0.4. Pilot with the intended external recipients and define key storage, trust policy, and rollout before making it a library feature.
 - **Migration planning.** Preserve the current raw-key wallet readers and externally stored KDF parameters during any future format change. For new key establishment and signatures, prioritize the P-256 transition before 2028 and standalone RSA and P-521 before 2033 under the [NIST transition schedule](https://csrc.nist.gov/projects/crypto-transitions/timelines). Prioritize encryption for data that needs long-term confidentiality.
 
 ## Suggested work sequence
