@@ -18,6 +18,8 @@ package ua.cn.al.easycrypt.container;
 
 import ua.cn.al.easycrypt.impl.NotRandom;
 import java.io.FileInputStream;
+import java.util.LinkedHashMap;
+import java.util.Map;
 import org.bouncycastle.util.encoders.Hex;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.AfterAll;
@@ -25,6 +27,7 @@ import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.BeforeAll;
 import org.junit.jupiter.api.Test;
 import static org.junit.jupiter.api.Assertions.*;
+import static java.nio.charset.StandardCharsets.UTF_8;
 import ua.cn.al.easycrypt.TestBase;
 
 /**
@@ -113,6 +116,16 @@ public class CryptedWalletTest extends TestBase {
         byte[] expResult = Hex.decode("e6afb6334d9eea8ed2e4985a6ed217984cb030df73be279ee8714a69c520611a");
         byte[] result = instance.keyFromPassPhrase(passPhrase, salt);
         assertArrayEquals(expResult, result);
+    }
+
+    @Test
+    void opensWalletWrittenWithTheHistoricalPassphraseDerivation() throws Exception {
+        // Produced by 4db7b3b with BC 1.86 and the historical 16-iteration API.
+        var wallet = new GenericWallet<>(new LinkedHashMap<String, String>());
+        byte[] key = wallet.keyFromPassPhrase("fixture passphrase", "wallet-test-salt".getBytes(UTF_8));
+        wallet.openFile("testdata/compat/wallet-legacy.bin", key);
+        assertEquals(Map.of("record", "legacy"), wallet.getWallet());
+        assertArrayEquals("wallet fixture".getBytes(UTF_8), wallet.getOpenData());
     }
 
     /**

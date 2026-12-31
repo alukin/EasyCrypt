@@ -29,6 +29,8 @@ import java.security.cert.CertificateException;
 import java.security.cert.X509Certificate;
 import java.nio.ByteBuffer;
 import java.nio.channels.FileChannel;
+import java.nio.file.Files;
+import java.nio.file.Path;
 
 import org.junit.jupiter.api.BeforeAll;
 import org.junit.jupiter.api.Test;
@@ -37,6 +39,7 @@ import static org.junit.jupiter.api.Assertions.fail;
 import static org.junit.jupiter.api.Assertions.assertArrayEquals;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
+import static java.nio.charset.StandardCharsets.UTF_8;
 
 /**
  *
@@ -157,11 +160,12 @@ public class AsymCryptoRSATest extends TestBase {
         byte[] plain = new byte[128 * 1024];
         new java.security.SecureRandom().nextBytes(plain);
 
-        AsymCryptorRSAImpl encryptor = new AsymCryptorRSAImpl(params);
+        CryptoFactory factory = CryptoFactory.newInstance(params);
+        RsaHybridCryptor encryptor = factory.getRsaHybridCryptor();
         encryptor.setKeys(khA);
         byte[] envelope = encryptor.encryptHybrid(plain);
 
-        AsymCryptorRSAImpl decryptor = new AsymCryptorRSAImpl(params);
+        RsaHybridCryptor decryptor = factory.getRsaHybridCryptor();
         decryptor.setKeys(khB);
         assertArrayEquals(plain, decryptor.decryptHybrid(envelope));
 
@@ -176,6 +180,29 @@ public class AsymCryptoRSATest extends TestBase {
         assertThrows(CryptoNotValidException.class, () -> encryptor.encrypt(new byte[502]));
     }
 
-    
+    @Test
+    void decryptsRsaCiphertextsWrittenByThePreviousRelease() throws Exception {
+        // Produced by 4db7b3b with BC 1.86 and the cert_2.pem fixture.
+        byte[] plaintext = "EasyCrypt RSA compatibility fixture".getBytes(UTF_8);
+        CryptoFactory factory = CryptoFactory.newInstance(params);
+        AsymCryptor legacy = factory.getAsymCryptor();
+        legacy.setKeys(khB);
+        assertArrayEquals(plaintext, legacy.decrypt(Files.readAllBytes(
+                Path.of("testdata/compat/rsa-pkcs1-v1_5.bin"))));
 
+        RsaHybridCryptor hybrid = factory.getRsaHybridCryptor();
+        hybrid.setKeys(khB);
+        assertArrayEquals(plaintext, hybrid.decryptHybrid(Files.readAllBytes(
+                Path.of("testdata/compat/rsa-hybrid-v1.bin"))));
+    }
+
+    @Test
+    void hybridRsaRequiresAnRsaFactoryAndARecipientKeyOfAtLeast2048Bits() throws Exception {
+        assertThrows(CryptoNotValidException.class, CryptoFactory.newInstance()::getRsaHybridCryptor);
+        var generator = java.security.KeyPairGenerator.getInstance("RSA");
+        generator.initialize(1024);
+        RsaHybridCryptor hybrid = CryptoFactory.newInstance(params).getRsaHybridCryptor();
+        hybrid.setKeys(new AsymKeysHolder(null, null, generator.generateKeyPair().getPublic()));
+        assertThrows(CryptoNotValidException.class, () -> hybrid.encryptHybrid(new byte[1]));
+    }
 }

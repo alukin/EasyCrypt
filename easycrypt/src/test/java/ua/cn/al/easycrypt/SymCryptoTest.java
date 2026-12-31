@@ -20,12 +20,16 @@ package ua.cn.al.easycrypt;
 import ua.cn.al.easycrypt.dataformat.AEADCiphered;
 import ua.cn.al.easycrypt.dataformat.AEADPlain;
 import ua.cn.al.easycrypt.impl.ecc.SymJCEImpl;
+import java.io.ByteArrayInputStream;
+import java.io.ByteArrayOutputStream;
 import java.io.IOException;
 import java.nio.ByteBuffer;
 import java.security.SecureRandom;
+import java.util.Arrays;
 import org.junit.jupiter.api.AfterAll;
 import static org.junit.jupiter.api.Assertions.assertArrayEquals;
 import static org.junit.jupiter.api.Assertions.assertNotEquals;
+import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 import static org.junit.jupiter.api.Assertions.fail;
 import org.junit.jupiter.api.BeforeAll;
@@ -36,6 +40,33 @@ import org.junit.jupiter.api.Test;
  * @author Oleksiy Lukin alukin@gmail.com
  */
 public class SymCryptoTest extends TestBase {
+
+    @Test
+    void authenticatesRawGcmStreamsBeforeReturningPlaintext() throws Exception {
+        CryptoFactory factory = CryptoFactory.newInstance();
+        KeyGenerator keys = factory.getKeyGenerator();
+        byte[] key = keys.generateSymKey();
+        byte[] iv = keys.generateIV();
+        byte[] plaintext = new byte[4096];
+        srand.nextBytes(plaintext);
+        ByteArrayOutputStream encrypted = new ByteArrayOutputStream();
+        try (var output = factory.getCipherOutputStream(encrypted, iv, key)) {
+            output.write(plaintext);
+        }
+
+        byte[] ciphertext = encrypted.toByteArray();
+        assertArrayEquals(plaintext, factory.decryptAuthenticated(
+                new ByteArrayInputStream(ciphertext), iv, key, ciphertext.length));
+        assertThrows(CryptoNotValidException.class, () -> factory.decryptAuthenticated(
+                new ByteArrayInputStream(ciphertext), iv, key, ciphertext.length - 1));
+
+        byte[] truncated = Arrays.copyOf(ciphertext, ciphertext.length - 1);
+        assertThrows(CryptoNotValidException.class, () -> factory.decryptAuthenticated(
+                new ByteArrayInputStream(truncated), iv, key, ciphertext.length));
+        ciphertext[ciphertext.length - 1] ^= 1;
+        assertThrows(CryptoNotValidException.class, () -> factory.decryptAuthenticated(
+                new ByteArrayInputStream(ciphertext), iv, key, ciphertext.length));
+    }
 
     private static final String PLAIN_FILE = "testdata/out/encrypt_sym_test_plain.bin";
     private static final String KEY_FILE = "testdata/out/encrypt_sym_test_key.bin";

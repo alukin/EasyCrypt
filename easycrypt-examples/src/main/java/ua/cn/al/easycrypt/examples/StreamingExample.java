@@ -19,8 +19,8 @@ import java.io.ByteArrayInputStream;
 import java.io.ByteArrayOutputStream;
 import java.io.IOException;
 import java.io.OutputStream;
+import java.nio.charset.StandardCharsets;
 import java.security.DigestOutputStream;
-import javax.crypto.CipherInputStream;
 import javax.crypto.CipherOutputStream;
 import org.bouncycastle.util.encoders.Hex;
 import ua.cn.al.easycrypt.CryptoFactory;
@@ -73,11 +73,10 @@ public class StreamingExample {
             System.out.println("Something is wrong: "+ex.getMessage());
         }
         
-        ByteArrayInputStream source = new ByteArrayInputStream(sink.toByteArray());
-        try(CipherInputStream ds = factory.getCipherInputStream(source,iv,key)){
-            byte[] b = ds.readAllBytes();
+        try (ByteArrayInputStream source = new ByteArrayInputStream(sink.toByteArray())) {
+            byte[] b = factory.decryptAuthenticated(source, iv, key, 1024);
             System.out.println("Text after encryption/decryption round");
-            System.out.println(new String(b));
+            System.out.println(new String(b, StandardCharsets.UTF_8));
         } catch (IOException ex) {
             System.out.println("Something is wrong: "+ex.getMessage());
         } catch (CryptoNotValidException ex) {

@@ -18,6 +18,7 @@ package ua.cn.al.easycrypt.impl.rsa;
 
 import ua.cn.al.easycrypt.CryptoParams;
 import ua.cn.al.easycrypt.CryptoNotValidException;
+import ua.cn.al.easycrypt.RsaHybridCryptor;
 import ua.cn.al.easycrypt.dataformat.AEADCiphered;
 import ua.cn.al.easycrypt.dataformat.AEADPlain;
 import ua.cn.al.easycrypt.impl.AbstractAsymCryptor;
@@ -43,7 +44,7 @@ import org.slf4j.LoggerFactory;
  *
  * @author Oleksiy Lukin alukin@gmail.com
  */
-public class AsymCryptorRSAImpl extends AbstractAsymCryptor {
+public class AsymCryptorRSAImpl extends AbstractAsymCryptor implements RsaHybridCryptor {
     private static final Logger log = LoggerFactory.getLogger(AsymCryptorRSAImpl.class);
     private static final byte[] HYBRID_MAGIC = "ECRH".getBytes(StandardCharsets.US_ASCII);
     private static final byte HYBRID_VERSION = 1;
@@ -84,8 +85,8 @@ public class AsymCryptorRSAImpl extends AbstractAsymCryptor {
     }
 
     /**
-     * Default RSA decryption, weak no IV or other data in output
-     * @param ciphered encrypted text prefixed with 12 bytes of IV
+     * Decrypts a legacy single-block RSAES-PKCS1-v1_5 ciphertext.
+     * @param ciphered raw RSA ciphertext
      * @return decrypted plain text
      * @throws CryptoNotValidException
      */
@@ -103,8 +104,11 @@ public class AsymCryptorRSAImpl extends AbstractAsymCryptor {
     }
 
     /** Encrypts arbitrary payloads with AES-256-GCM and wraps the random AES key with RSA-OAEP-SHA256. */
+    @Override
     public byte[] encryptHybrid(byte[] plain) throws CryptoNotValidException {
-        requirePublicKey();
+        if (!(theirPublicKey instanceof RSAKey rsaKey) || rsaKey.getModulus().bitLength() < 2048) {
+            throw new CryptoNotValidException("Hybrid RSA encryption requires a recipient key of at least 2048 bits");
+        }
         if (plain == null || plain.length > MAX_HYBRID_PLAINTEXT_SIZE) {
             throw new CryptoNotValidException("Hybrid RSA plaintext is null or exceeds " + MAX_HYBRID_PLAINTEXT_SIZE + " bytes");
         }
@@ -141,6 +145,7 @@ public class AsymCryptorRSAImpl extends AbstractAsymCryptor {
     }
 
     /** Decrypts a version 1 hybrid envelope produced by {@link #encryptHybrid(byte[])}. */
+    @Override
     public byte[] decryptHybrid(byte[] envelope) throws CryptoNotValidException {
         requirePrivateKey();
         if (envelope == null || envelope.length < HYBRID_HEADER_SIZE + GCM_IV_SIZE + GCM_TAG_SIZE) {

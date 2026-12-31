@@ -74,7 +74,7 @@ Publish only the reusable `easycrypt` and `easycrypt-identity` libraries for pub
 
 ## Phase 4: Fix and clarify RSA encryption behavior
 
-**Status:** Implemented. Legacy PKCS#1 v1.5 encryption is deprecated and limited to one modulus-sized block. New `encryptHybrid`/`decryptHybrid` methods use a versioned AES-256-GCM envelope with RSA-OAEP-SHA256 key wrapping and authenticated header metadata.
+**Status:** Implemented. Legacy PKCS#1 v1.5 encryption is deprecated and limited to one modulus-sized block. `CryptoFactory.getRsaHybridCryptor()` exposes the versioned AES-256-GCM envelope with RSA-OAEP-SHA256 key wrapping and authenticated header metadata. New hybrid encryption requires RSA keys of at least 2,048 bits. Compatibility tests open ciphertext written by the previous implementation in both formats.
 
 - Correct the API documentation to reflect the actual maximum plaintext size for the selected RSA key and padding.
 - Prefer hybrid encryption for arbitrary-size data: generate a random symmetric key, encrypt the payload with authenticated encryption, and wrap the key with RSA using an approved padding scheme such as OAEP.
@@ -106,11 +106,15 @@ Publish only the reusable `easycrypt` and `easycrypt-identity` libraries for pub
 
 ## Phase 7: Align build requirements and documentation
 
-- Reconcile the README's Java 11+ statements with the Maven compiler source/target of 21 and the stated release requirements.
-- State the supported JDK version consistently across the root and module documentation.
-- Update RSA and crypto-parameter documentation to match the implemented behavior after the earlier fixes.
+**Status:** Implemented. The build and documentation require Java 25 LTS. The Maven wrapper uses Maven 3.10.3 with a distribution checksum. The parent manages Bouncy Castle provider, PKIX, and utility artifacts at 1.87. The X.509 test setup now creates its own output directory.
 
 **Acceptance criteria:** A user can determine the minimum supported JDK and actual cryptographic behavior from the documentation without conflicting claims.
+
+## Phase 8: Authenticate stream input and prepare post-quantum migration
+
+- **Implemented.** `CryptoFactory.decryptAuthenticated` accepts a bounded AES-GCM stream and returns plaintext only after tag verification. The older cipher input stream is deprecated. A compatibility test opens a wallet created with the historical passphrase derivation.
+- **Prototyped.** `PostQuantumExample` exercises an ML-KEM-768 CMS envelope and an ML-DSA-65 recipient certificate using Java 25 and Bouncy Castle. Validate with the intended external recipients and define key storage, trust policy, and rollout before making it a library feature.
+- **Migration planning.** Preserve the current raw-key wallet readers and externally stored KDF parameters during any future format change. For new key establishment and signatures, prioritize the P-256 transition before 2028 and standalone RSA and P-521 before 2033 under the [NIST transition schedule](https://csrc.nist.gov/projects/crypto-transitions/timelines). Prioritize encryption for data that needs long-term confidentiality.
 
 ## Suggested work sequence
 

@@ -4,11 +4,7 @@ Java crypto library designed for simplicity bu with military-grade cryptography 
 
 ## Compilation
 
-You need JDK 21 or later and Maven 3.6.0 or later.
-Simple command will do the job
-<pre>
-mvn clean install
-</pre>
+Use JDK 25 LTS with current security updates. From the repository root, run `./mvnw -pl easycrypt -am clean verify`.
 
 ### Passphrase-derived keys
 
@@ -18,7 +14,13 @@ For new data, use `GenericWallet.deriveKeyFromPassPhrase` with a unique random s
 
 ### RSA encryption
 
-For new RSA encryption, use `AsymCryptorRSAImpl.encryptHybrid` and `decryptHybrid`. The versioned envelope encrypts payloads with AES-256-GCM and wraps the random AES key with RSA-OAEP-SHA256; the envelope header is authenticated. Hybrid plaintext is limited to 64 MiB. The generic `encrypt` and `decrypt` methods remain for compatibility with legacy single-block RSAES-PKCS1-v1_5 data. Legacy encryption is deprecated, has no integrity protection, and accepts at most `ceil(modulusBits / 8) - 11` plaintext bytes.
+Create an RSA-configured factory with `CryptoFactory.newInstance(CryptoConfig.createRSAn(2048))`, then call `getRsaHybridCryptor()`. Set the recipient's public key for `encryptHybrid` or the local private key for `decryptHybrid` using `AsymKeysHolder`. Encryption requires an RSA modulus of at least 2,048 bits and accepts plaintext up to 64 MiB. The version 1 envelope uses AES-256-GCM for the payload, RSA-OAEP with SHA-256 for the content key, and authenticates the envelope header.
+
+For existing single-block RSAES-PKCS1-v1_5 ciphertext, select the legacy `getAsymCryptor().decrypt(...)` path with RSA parameters. Its deprecated encryption method accepts at most `ceil(modulusBits / 8) - 11` plaintext bytes and provides no integrity protection.
+
+### AES-GCM stream input
+
+To read ciphertext produced by `CryptoFactory.getCipherOutputStream`, call `decryptAuthenticated(source, iv, key, maxCiphertextBytes)`. Supply the original IV, the key, and an input limit that includes the authentication tag. The method reads one message to EOF and returns plaintext only after the tag verifies. It buffers the message in memory and leaves the input stream open. Use a fresh IV for each encryption with the same key. The older `getCipherInputStream` API is deprecated.
 
 ### Notes on ECC curves support
 

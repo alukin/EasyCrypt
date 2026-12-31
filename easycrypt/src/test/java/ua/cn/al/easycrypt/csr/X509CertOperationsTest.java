@@ -43,8 +43,8 @@ public class X509CertOperationsTest extends TestBase {
     private static final String CSR_FILE="testdata/out/certops_test_csr.pem";
   
     @BeforeAll
-    private static void prepare(){
-        mkdirs("testdata/out");
+    static void prepare(){
+        mkdirs(CERT_FILE);
     }
     
     private static Properties fillProperties() {

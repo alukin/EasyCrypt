@@ -44,11 +44,11 @@ EasyCrypt is free software and licensed under Apache 2.0 License starting from v
 ## Releases
 
 Current release is 1.4.0. It features streaming crypto and digesting interfaces, native builds with GraalVM, 
-and identity library with examples. Fore the security reason, the minimal Java version now is 21.
+and identity library with examples.
 
 ### How do I get set up? ###
 
-* Java requirement: JDK 21 or later for building and running this release.
+* Build and run with a current security-patched JDK 25 LTS. The Maven wrapper downloads Maven 3.10.3. Run `./mvnw clean verify` from the repository root.
 * The `easycrypt` and `easycrypt-identity` library artifacts are intended for Maven Central publication. The CLI and example modules are not published.
 
 ### Experimental stuff

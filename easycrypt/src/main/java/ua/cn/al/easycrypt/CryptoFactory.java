@@ -16,9 +16,11 @@
 
 package ua.cn.al.easycrypt;
 
+import java.io.IOException;
 import java.io.InputStream;
 import java.io.OutputStream;
 import java.security.DigestOutputStream;
+import java.security.GeneralSecurityException;
 import java.security.MessageDigest;
 import java.security.NoSuchAlgorithmException;
 import javax.crypto.Cipher;
@@ -100,13 +102,11 @@ public class CryptoFactory {
     }
 
     /**
-     * Creates instance of crypto routines for Integrated Encryption Scheme.
-     * Some default ECC IES (see Boucny Caslte library) is used for ECC
-     * cryptography. With ECC size of message is not limited. In case of RSA
-     * cryptography default RSA encryption scheme is used. Note, that size of
-     * message is very limited in that case.
+     * Creates an ECIES cryptor for EC parameters or the legacy single-block
+     * cryptor for RSA parameters. Use {@link #getRsaHybridCryptor()} for new
+     * RSA encryption.
      *
-     * @return
+     * @return the cryptor for the configured parameters
      */
     public AsymCryptor getAsymCryptor() throws CryptoNotValidException {
         if ("EC".equals(params.signatureSchema)) {
@@ -114,6 +114,19 @@ public class CryptoFactory {
         } else {
             return new AsymCryptorRSAImpl(params);
         }
+    }
+
+    /**
+     * Creates a cryptor for authenticated RSA envelopes.
+     *
+     * @return the version 1 RSA envelope cryptor
+     * @throws CryptoNotValidException if this factory does not use RSA parameters
+     */
+    public RsaHybridCryptor getRsaHybridCryptor() throws CryptoNotValidException {
+        if (!"RSA".equals(params.getSignatureSchema())) {
+            throw new CryptoNotValidException("Hybrid RSA requires an RSA factory configuration");
+        }
+        return new AsymCryptorRSAImpl(params);
     }
     
     /**
@@ -216,6 +229,46 @@ public class CryptoFactory {
         }
     }
 
+    /**
+     * Authenticates and decrypts one AES-GCM message from {@code source}.
+     * The input is ciphertext followed by the tag, as written by
+     * {@link #getCipherOutputStream(OutputStream, byte[], byte[])}. This
+     * method buffers the message and leaves the input stream open.
+     *
+     * @param source stream containing exactly one message, ending at EOF
+     * @param iv the IV used to encrypt the message
+     * @param key the AES key
+     * @param maxCiphertextBytes maximum input size in bytes, including the tag
+     * @return plaintext after successful authentication
+     * @throws IOException if reading fails
+     * @throws CryptoNotValidException if the message exceeds the limit or decryption fails
+     * @throws IllegalArgumentException if the IV, key, or size limit is invalid
+     */
+    public byte[] decryptAuthenticated(InputStream source, byte[] iv, byte[] key, int maxCiphertextBytes)
+            throws IOException, CryptoNotValidException {
+        if (maxCiphertextBytes <= 0 || maxCiphertextBytes == Integer.MAX_VALUE) {
+            throw new IllegalArgumentException("Ciphertext size limit must be between 1 and Integer.MAX_VALUE - 1");
+        }
+        SymCryptor cryptor = getSymCryptor();
+        cryptor.setIV(iv);
+        cryptor.setKey(key);
+        try {
+            Cipher cipher = cryptor.getCipher(Cipher.DECRYPT_MODE);
+            byte[] ciphertext = source.readNBytes(maxCiphertextBytes + 1);
+            if (ciphertext.length > maxCiphertextBytes) {
+                throw new CryptoNotValidException("Ciphertext exceeds configured size limit");
+            }
+            return cipher.doFinal(ciphertext);
+        } catch (GeneralSecurityException ex) {
+            throw new CryptoNotValidException("AES-GCM decryption or authentication failed", ex);
+        }
+    }
+
+    /**
+     * @deprecated Use {@link #decryptAuthenticated(InputStream, byte[], byte[], int)}
+     * for authenticated decryption. A cipher input stream can suppress authentication failures.
+     */
+    @Deprecated
     public CipherInputStream getCipherInputStream(InputStream source ,byte[] IV, byte[] key ) throws CryptoNotValidException {
         SymCryptor sc = getSymCryptor();
         sc.setIV(IV);
