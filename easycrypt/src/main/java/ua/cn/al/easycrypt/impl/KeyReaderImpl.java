@@ -46,6 +46,9 @@ import java.util.Enumeration;
 import ua.cn.al.easycrypt.CryptoNotValidException;
 import java.security.spec.X509EncodedKeySpec;
 import org.bouncycastle.asn1.pkcs.PrivateKeyInfo;
+import org.bouncycastle.asn1.nist.NISTObjectIdentifiers;
+import org.bouncycastle.asn1.x509.AlgorithmIdentifier;
+import org.bouncycastle.asn1.x509.SubjectPublicKeyInfo;
 import org.bouncycastle.openssl.PEMKeyPair;
 import org.bouncycastle.openssl.PEMParser;
 import org.bouncycastle.openssl.jcajce.JcaPEMKeyConverter;
@@ -77,9 +80,11 @@ public class KeyReaderImpl implements KeyReader {
             // We have an EC public key, it is good
             ECPublicKey ecpk = (ECPublicKey) pubKey;
             return ecpk;
+        } else if (pubKey != null && "X.509".equalsIgnoreCase(pubKey.getFormat())
+                && usesMlDsa65(SubjectPublicKeyInfo.getInstance(pubKey.getEncoded()).getAlgorithm())) {
+            return pubKey;
         } else {
-            // Unknown key type, should never happen
-            throw new CryptoNotValidException("Unknown encryption in certificate, please use ECC");
+            throw new CryptoNotValidException("Unsupported certificate public key algorithm");
         }
     }
 
@@ -104,7 +109,7 @@ public class KeyReaderImpl implements KeyReader {
     @Override
     public PrivateKey readPrivateKeyPEM(InputStream input, String pvtKeyPassword) throws IOException {
 
-        if (pvtKeyPassword == null | pvtKeyPassword.isEmpty()) {
+        if (pvtKeyPassword == null || pvtKeyPassword.isEmpty()) {
             return readPrivateKeyPEM(input);
         }
         return readPrivateKeyPKCS8(input, pvtKeyPassword);
@@ -223,10 +228,11 @@ public class KeyReaderImpl implements KeyReader {
     public PublicKey deserializePublicKey(byte[] keyBytes) throws CryptoNotValidException {
         try {
             X509EncodedKeySpec spec = new X509EncodedKeySpec(keyBytes);
-            KeyFactory kf = KeyFactory.getInstance("ECDSA", CryptoConfig.getProvider());
+            var algorithm = SubjectPublicKeyInfo.getInstance(keyBytes).getAlgorithm();
+            KeyFactory kf = keyFactory(algorithm);
             return kf.generatePublic(spec);
-        } catch (NoSuchAlgorithmException | InvalidKeySpecException ex) {
-            throw new CryptoNotValidException("Unsupported or invalid ECC public key", ex);
+        } catch (NoSuchAlgorithmException | InvalidKeySpecException | IllegalArgumentException ex) {
+            throw new CryptoNotValidException("Unsupported or invalid public key", ex);
         }
     }
 
@@ -242,11 +248,27 @@ public class KeyReaderImpl implements KeyReader {
     public PrivateKey deserializePrivateKey(byte[] keyBytes) throws CryptoNotValidException {
         try {
             PKCS8EncodedKeySpec spec = new PKCS8EncodedKeySpec(keyBytes);
-            KeyFactory kf = KeyFactory.getInstance("ECDSA", CryptoConfig.getProvider());
+            var algorithm = PrivateKeyInfo.getInstance(keyBytes).getPrivateKeyAlgorithm();
+            KeyFactory kf = keyFactory(algorithm);
             return kf.generatePrivate(spec);
-        } catch (NoSuchAlgorithmException | InvalidKeySpecException ex) {
-            throw new CryptoNotValidException("Unsupported or invalid ECC public key", ex);
+        } catch (NoSuchAlgorithmException | InvalidKeySpecException | IllegalArgumentException ex) {
+            throw new CryptoNotValidException("Unsupported or invalid private key", ex);
         }
+    }
+
+    private static KeyFactory keyFactory(AlgorithmIdentifier algorithm)
+            throws NoSuchAlgorithmException, InvalidKeySpecException {
+        if (NISTObjectIdentifiers.id_ml_dsa_65.equals(algorithm.getAlgorithm())) {
+            if (!usesMlDsa65(algorithm)) {
+                throw new InvalidKeySpecException("ML-DSA-65 parameters must be absent in the key encoding");
+            }
+            return KeyFactory.getInstance(CryptoConfig.ML_DSA_65, CryptoConfig.getProvider());
+        }
+        return KeyFactory.getInstance("ECDSA", CryptoConfig.getProvider());
+    }
+
+    private static boolean usesMlDsa65(AlgorithmIdentifier algorithm) {
+        return NISTObjectIdentifiers.id_ml_dsa_65.equals(algorithm.getAlgorithm()) && algorithm.getParameters() == null;
     }
 
 }

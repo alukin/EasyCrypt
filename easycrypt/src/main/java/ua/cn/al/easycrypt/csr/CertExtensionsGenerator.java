@@ -239,11 +239,10 @@ public class CertExtensionsGenerator {
 
     Extensions generate() throws IOException {
 
-        GeneralNames subAtlNames = new GeneralNames(
-                generalNames.toArray(new GeneralName[generalNames.size()])
-        );
-        extensionsGenerator.addExtension(
-                Extension.subjectAlternativeName, true, subAtlNames);
+        if (!generalNames.isEmpty()) {
+            GeneralNames subAltNames = new GeneralNames(generalNames.toArray(GeneralName[]::new));
+            extensionsGenerator.addExtension(Extension.subjectAlternativeName, true, subAltNames);
+        }
         
         // TODO: add subjectDirectoryAttributes
         // extensionsGenerator.addExtension(Extension.subjectDirectoryAttributes, false,new ASN1Encodable[0b10])

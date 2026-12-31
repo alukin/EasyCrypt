@@ -18,10 +18,12 @@ package ua.cn.al.easycrypt.identity.cert;
 
 import java.security.PrivateKey;
 import java.security.PublicKey;
+import java.security.AsymmetricKey;
 import java.security.GeneralSecurityException;
 import java.security.SecureRandom;
 import java.security.Signature;
 import java.security.interfaces.ECKey;
+import java.security.spec.NamedParameterSpec;
 import ua.cn.al.easycrypt.CryptoConfig;
 import ua.cn.al.easycrypt.CryptoFactory;
 import ua.cn.al.easycrypt.CryptoParams;
@@ -47,15 +49,19 @@ public class CertBase {
      * incompatible, or unsupported keys.
      */
     public boolean checkKeys(PrivateKey pvtk) {
-        if (pvtk == null || pubKey == null || !keyFamily(pvtk.getAlgorithm()).equals(keyFamily(pubKey.getAlgorithm()))) {
+        if (pvtk == null || pubKey == null) {
+            return false;
+        }
+        String keyAlgorithm = keyFamily(pubKey);
+        if (!keyFamily(pvtk).equals(keyAlgorithm)) {
             return false;
         }
         try {
-            String keyAlgorithm = pubKey.getAlgorithm();
-            String signatureAlgorithm = switch (keyAlgorithm.toUpperCase(java.util.Locale.ROOT)) {
+            String signatureAlgorithm = switch (keyAlgorithm) {
                 case "RSA" -> "SHA256withRSA";
-                case "EC", "ECDSA" -> ecSignatureAlgorithm(pubKey);
+                case "EC" -> ecSignatureAlgorithm(pubKey);
                 case "ED25519" -> "Ed25519";
+                case CryptoConfig.ML_DSA_65 -> CryptoConfig.ML_DSA_65;
                 default -> null;
             };
             if (signatureAlgorithm == null) {
@@ -92,8 +98,11 @@ public class CertBase {
         return "SHA256withECDSA";
     }
 
-    private static String keyFamily(String algorithm) {
-        String normalized = algorithm.toUpperCase(java.util.Locale.ROOT);
+    private static String keyFamily(AsymmetricKey key) {
+        String normalized = key.getAlgorithm().toUpperCase(java.util.Locale.ROOT);
+        if ("ML-DSA".equals(normalized) && key.getParams() instanceof NamedParameterSpec named) {
+            return named.getName().toUpperCase(java.util.Locale.ROOT);
+        }
         return "ECDSA".equals(normalized) ? "EC" : normalized;
     }
 

@@ -31,6 +31,10 @@ import java.security.PrivateKey;
 import java.security.SecureRandom;
 import java.security.cert.X509Certificate;
 import java.util.Properties;
+import java.util.Objects;
+import ua.cn.al.easycrypt.CryptoConfig;
+import ua.cn.al.easycrypt.CryptoFactory;
+import ua.cn.al.easycrypt.CryptoFactoryHelper;
 import ua.cn.al.easycrypt.CryptoNotValidException;
 import ua.cn.al.easycrypt.KeyGenerator;
 import ua.cn.al.easycrypt.KeyWriter;
@@ -55,6 +59,13 @@ public class ExtCSR extends CertBase {
     private PrivateKey pvtKey;
     
     public ExtCSR() {
+        this(CryptoFactory.newInstance());
+    }
+
+    /** Creates a request using the caller's signing profile. */
+    public ExtCSR(CryptoFactory factory) {
+        this.factory = Objects.requireNonNull(factory);
+        this.params = factory.getCryptoParams();
         actorID = new BigInteger(ACTOR_ID_LENGTH, new SecureRandom()).toByteArray();
         authorityID = new AuthorityID();
         kw = factory.getKeyWriter();
@@ -85,6 +96,8 @@ public class ExtCSR extends CertBase {
             SubjectPublicKeyInfo pkInfo = cr.getSubjectPublicKeyInfo();
             JcaPEMKeyConverter converter = new JcaPEMKeyConverter();
             res.pubKey = converter.getPublicKey(pkInfo);
+            res.factory = CryptoFactoryHelper.createFactory(res.pubKey);
+            res.params = res.factory.getCryptoParams();
             res.pvtKey=prvt;  
         } catch (CertException | IOException ex) {
             log.error("Error reading public key frpm PKSC#10", ex);
@@ -110,6 +123,8 @@ public class ExtCSR extends CertBase {
         res.setIP(StringList.fromList(cert.getIPAddresses()));
         res.setDNSNames(StringList.fromList(cert.getDNSNames()));
         res.pubKey = cert.getPublicKey();
+        res.factory = CryptoFactoryHelper.createFactory(res.pubKey);
+        res.params = res.factory.getCryptoParams();
         res.pvtKey = prvt;
         return res;
     }
@@ -300,18 +315,19 @@ public class ExtCSR extends CertBase {
     public CertAndKey getSelfSignedX509PEM() {
         CertAndKey res=null;
         try {
-            csrData.processCertData(true);
+            boolean allowCertSign = !CryptoConfig.ML_DSA_65.equals(params.getSignatureSchema());
+            csrData.processCertData(allowCertSign);
             KeyPair kp;
             if (pvtKey == null) {
                 kp = newKeyPair();
-                pubKey = kp.getPublic();
-                pvtKey = kp.getPrivate();
             }else{
                 kp = new KeyPair(pubKey, pvtKey);
             }
             X509CertOperations certOps = factory.getX509CertOperations();            
             X509Certificate cert = certOps.createSelfSignedX509v3(kp, csrData);
-            res = new CertAndKey(cert, pvtKey);
+            if (cert != null) {
+                res = new CertAndKey(cert, pvtKey);
+            }
         } catch (CryptoNotValidException | IOException ex) {
             log.error("Can not generate self-signed PEM", ex);
         }
@@ -334,7 +350,9 @@ public class ExtCSR extends CertBase {
 
     private KeyPair newKeyPair() {
         KeyGenerator kg = factory.getKeyGenerator();
-        KeyPair kp = kg.generateKeys();  
+        KeyPair kp = kg.generateKeys();
+        pubKey = kp.getPublic();
+        pvtKey = kp.getPrivate();
         return kp;
     }
 

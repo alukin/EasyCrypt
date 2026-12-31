@@ -20,6 +20,7 @@ import java.nio.file.Path;
 import java.security.KeyPairGenerator;
 import java.security.cert.CertificateFactory;
 import java.security.cert.X509Certificate;
+import java.util.Date;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.concurrent.TimeUnit;
@@ -38,9 +39,12 @@ import org.junit.jupiter.api.condition.EnabledIfSystemProperty;
 import org.junit.jupiter.api.io.TempDir;
 import ua.cn.al.easycrypt.CryptoConfig;
 import ua.cn.al.easycrypt.CryptoFactory;
+import ua.cn.al.easycrypt.csr.CertificateRequestData;
 
 import static org.junit.jupiter.api.Assertions.assertArrayEquals;
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertNotNull;
+import static org.junit.jupiter.api.Assertions.assertTrue;
 import static org.junit.jupiter.api.Assertions.fail;
 
 @EnabledIfSystemProperty(named = "easycrypt.test.openssl", matches = "true")
@@ -51,6 +55,44 @@ class PostQuantumOpenSslTest {
 
     @TempDir
     Path directory;
+
+    @Test
+    void interchangesMlDsaSignaturesAndValidatesTheIssuedCertificate() throws Exception {
+        var factory = CryptoFactory.newInstance(CryptoConfig.createMlDsa65());
+        var rootKeys = factory.getKeyGenerator().generateKeys();
+        var signingKeys = factory.getKeyGenerator().generateKeys();
+        var rootData = new CertificateRequestData();
+        rootData.setSubjectAttribute("CN", "EasyCrypt ML-DSA Test Root");
+        rootData.processCertData(true);
+        var signerData = new CertificateRequestData();
+        signerData.setSubjectAttribute("CN", "EasyCrypt ML-DSA Test Signer");
+        signerData.processCertData(false);
+        var certificates = factory.getX509CertOperations();
+        var root = certificates.createSelfSignedX509v3(rootKeys, rootData);
+        var request = certificates.createX509CertificateRequest(signingKeys, signerData, false, "");
+        Date start = new Date();
+        var certificate = certificates.signCert(request, root, rootKeys.getPrivate(), start,
+                new Date(start.getTime() + TimeUnit.HOURS.toMillis(1)));
+        assertNotNull(certificate);
+        writeCertificate("root.pem", root);
+        writeCertificate("signer.pem", certificate);
+        openSsl("verify", "-x509_strict", "-check_ss_sig", "-trusted", "root.pem", "signer.pem");
+
+        var signer = factory.getCryptoSiganture();
+        signer.setPrivateKey(signingKeys.getPrivate());
+        Files.write(directory.resolve("message.bin"), PAYLOAD);
+        Files.write(directory.resolve("java.sig"), signer.sign(PAYLOAD));
+        openSsl("pkeyutl", "-verify", "-certin", "-inkey", "signer.pem", "-in", "message.bin",
+                "-sigfile", "java.sig");
+
+        openSsl("genpkey", "-algorithm", "ML-DSA-65", "-out", "openssl.key");
+        openSsl("pkey", "-in", "openssl.key", "-pubout", "-outform", "DER", "-out", "openssl.pub");
+        openSsl("pkeyutl", "-sign", "-inkey", "openssl.key", "-in", "message.bin", "-out", "openssl.sig");
+        var verifier = factory.getCryptoSiganture();
+        verifier.setTheirPublicKey(factory.getKeyReader().deserializePublicKey(
+                Files.readAllBytes(directory.resolve("openssl.pub"))));
+        assertTrue(verifier.verify(PAYLOAD, Files.readAllBytes(directory.resolve("openssl.sig"))));
+    }
 
     @Test
     void openSslVerifiesJavaChainAndJavaDecryptsOpenSslEnvelope() throws Exception {

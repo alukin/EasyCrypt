@@ -38,6 +38,7 @@ import ua.cn.al.easycrypt.impl.ecc.AsymJCEIESImpl;
 import ua.cn.al.easycrypt.impl.JCEDigestImpl;
 import ua.cn.al.easycrypt.impl.KeyReaderImpl;
 import ua.cn.al.easycrypt.impl.KeyWriterImpl;
+import ua.cn.al.easycrypt.impl.KeyGeneratorMlDsa;
 import ua.cn.al.easycrypt.impl.csr.X509CertOperationsImpl;
 import ua.cn.al.easycrypt.impl.ecc.SymJCEImpl;
 import ua.cn.al.easycrypt.impl.rsa.AsymCryptorRSAImpl;
@@ -93,6 +94,7 @@ public class CryptoFactory {
      */
     @Deprecated
     public AsymCryptorDH getAsymCryptorDH() {
+        requireLegacyCurve();
         return new AsymJCEECDHImpl(params);
     }
 
@@ -109,7 +111,10 @@ public class CryptoFactory {
         if ("EC".equals(params.signatureSchema)) {
             return new AsymJCEIESImpl(params, false);
         }
-        return new AsymCryptorRSAImpl(params, false);
+        if ("RSA".equals(params.signatureSchema)) {
+            return new AsymCryptorRSAImpl(params, false);
+        }
+        throw new CryptoNotValidException("Legacy asymmetric decryption requires EC or RSA parameters");
     }
 
     /** Creates the ML-KEM-768 CMS cryptor for new recipient encryption. */
@@ -148,7 +153,14 @@ public class CryptoFactory {
      */
     @Deprecated
     public ElGamalCrypto getElGamalCrypto() {
+        requireLegacyCurve();
         return new ElGamalCryptoImpl(params);
+    }
+
+    private void requireLegacyCurve() {
+        if (!"EC".equals(params.signatureSchema)) {
+            throw new IllegalStateException("This legacy operation requires EC parameters");
+        }
     }
 
     /**
@@ -189,12 +201,11 @@ public class CryptoFactory {
      * @return Key generator for chosen crypto scheme
      */
     public KeyGenerator getKeyGenerator() {
-        if ("EC".equals(params.signatureSchema)) {
-            return new KeyGeneratorEC(params);
-        } else {
-            //RSA
-            return new KeyGeneratorRSA(params);
-        }
+        return switch (params.signatureSchema) {
+            case "EC" -> new KeyGeneratorEC(params);
+            case CryptoConfig.ML_DSA_65 -> new KeyGeneratorMlDsa(params);
+            default -> new KeyGeneratorRSA(params);
+        };
     }
 
     public X509CertOperations getX509CertOperations(){

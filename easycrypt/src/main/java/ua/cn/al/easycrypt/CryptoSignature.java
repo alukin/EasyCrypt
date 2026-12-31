@@ -47,7 +47,8 @@ public interface CryptoSignature {
      * Sign message using private key.Please be careful while constructing FPCryptoParams, 
      * pay attention to signature algorithm inside of it
      * @param message input message. No matter encrypted or not.
-     * @return signature bytes ( In ASN1 format, encoding - DER)
+     * @return signature bytes in the selected algorithm's native format, such as
+     * DER for ECDSA and raw signature bytes for ML-DSA-65
      * @throws ua.cn.al.easycrypt.CryptoNotValidException
      */
     byte[] sign(byte[] message) throws CryptoNotValidException;
@@ -58,7 +59,7 @@ public interface CryptoSignature {
      * Please construct crypto routines
      * using CryptoMetaFactory from appropriate signature method ID string
      * @param message message bytes
-     * @param signature signature bytes (In ASN1 format. Encoding - DER)
+     * @param signature signature bytes in the selected algorithm's native format
      * @return true if message is authentic false otherwise
      */
     boolean verify(byte[] message, byte[] signature);
@@ -67,8 +68,8 @@ public interface CryptoSignature {
      * Sign message using private key.Please be careful while constructing FPCryptoParams, 
      * pay attention to signature algorithm inside of it
      * @param message input message. No matter encrypted or not.
-     * @return signature bytes as concatenation of R and S binary vectors
-     * (2 * 66 = 132 bytes)
+     * @return concatenated R and S for the historical P-521 format, or the raw
+     * FIPS 204 signature for ML-DSA-65
      * @throws ua.cn.al.easycrypt.CryptoNotValidException
      */
     byte[] signPlain(byte[] message) throws CryptoNotValidException;
@@ -79,7 +80,7 @@ public interface CryptoSignature {
      * Please construct cryptographic routines
      * using CryptoMetaFactory from appropriate signature method ID string
      * @param message message bytes
-     * @param signature signature bytes ( As concatenation of R and S, 132 bytes)
+     * @param signature concatenated R and S for historical P-521, or raw ML-DSA-65 bytes
      * @return true if message is authentic false otherwise
      */
     boolean verifyPlain(byte[] message, byte[] signature);

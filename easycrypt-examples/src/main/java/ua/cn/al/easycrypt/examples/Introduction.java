@@ -23,7 +23,7 @@ import java.security.KeyPairGenerator;
 import static java.nio.charset.StandardCharsets.UTF_8;
 
 /**
- * Encrypts to an ML-KEM-768 recipient and verifies the sender's signature.
+ * Encrypts to an ML-KEM-768 recipient and verifies an ML-DSA-65 sender signature.
  *
  * @author Oleksiy Lukin alukin@gmail.com
  */
@@ -34,7 +34,8 @@ public class Introduction {
      */
     public static void main(String[] args) throws Exception {
         CryptoFactory factory = CryptoFactory.newInstance();
-        var alice = factory.getKeyGenerator().generateKeys();
+        var signingFactory = CryptoFactory.newInstance(CryptoConfig.createMlDsa65());
+        var alice = signingFactory.getKeyGenerator().generateKeys();
         var bob = KeyPairGenerator.getInstance("ML-KEM-768", CryptoConfig.getProvider()).generateKeyPair();
         var issuer = KeyPairGenerator.getInstance("ML-DSA-65").generateKeyPair();
         var authority = PostQuantumExample.createIssuerCertificate(issuer);
@@ -43,12 +44,12 @@ public class Introduction {
         PostQuantumExample.validateTestChain(recipient, authority);
 
         var cryptor = factory.getPostQuantumCryptor();
-        var signer = factory.getCryptoSiganture();
+        var signer = signingFactory.getCryptoSiganture();
         signer.setKeys(new AsymKeysHolder(alice.getPublic(), alice.getPrivate(), null));
         byte[] envelope = cryptor.encrypt("Hello, Bob! Howdy?".getBytes(UTF_8), recipient);
         byte[] signature = signer.sign(envelope);
 
-        var verifier = factory.getCryptoSiganture();
+        var verifier = signingFactory.getCryptoSiganture();
         verifier.setKeys(new AsymKeysHolder(null, null, alice.getPublic()));
         if (!verifier.verify(envelope, signature)) {
             throw new IllegalStateException("Could not verify Alice's signature");

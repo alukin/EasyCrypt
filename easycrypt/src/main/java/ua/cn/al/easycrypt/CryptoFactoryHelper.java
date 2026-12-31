@@ -18,6 +18,8 @@ package ua.cn.al.easycrypt;
 import java.security.PublicKey;
 import java.security.cert.X509Certificate;
 import java.security.interfaces.RSAPublicKey;
+import java.security.spec.NamedParameterSpec;
+import org.bouncycastle.asn1.nist.NISTObjectIdentifiers;
 
 /**
  * Purpose of this helper is creating the crypto factory instance
@@ -41,7 +43,11 @@ public class CryptoFactoryHelper {
     public static CryptoFactory createFactory(PublicKey pubKey) {
         CryptoParams params;
         String algo = pubKey.getAlgorithm();
-        if ("RSA".equalsIgnoreCase(algo)) {
+        if (CryptoConfig.ML_DSA_65.equalsIgnoreCase(algo)
+                || (pubKey.getParams() instanceof NamedParameterSpec named
+                && CryptoConfig.ML_DSA_65.equalsIgnoreCase(named.getName()))) {
+            params = CryptoConfig.createMlDsa65();
+        } else if ("RSA".equalsIgnoreCase(algo)) {
             RSAPublicKey rpk = (RSAPublicKey) pubKey;
             int bitLength = rpk.getModulus().bitLength();
             params = CryptoConfig.createRSAn(bitLength);
@@ -63,12 +69,15 @@ public class CryptoFactoryHelper {
      * Create cryptographic system on best guess using just signature algorithm name and length
      * Useful sometimes for similar signature creation. Please use with care
      *
-     * @param sigAlgName Supported names: SHA256withRSA, SHA384withRSA, SHA512withRSA, SHA256withECDSA, SHA384withECDSA, SHA512withECDSA
+     * @param sigAlgName ML-DSA-65 or its OID, or a supported RSA or ECDSA signature name
      * @return CryptoFactory with all parameters set consistently
      */
     public static CryptoFactory createFactory(String sigAlgName) {
         CryptoParams params;
-        if ("SHA256withRSA".equalsIgnoreCase(sigAlgName)) {
+        if (CryptoConfig.ML_DSA_65.equalsIgnoreCase(sigAlgName)
+                || NISTObjectIdentifiers.id_ml_dsa_65.getId().equals(sigAlgName)) {
+            params = CryptoConfig.createMlDsa65();
+        } else if ("SHA256withRSA".equalsIgnoreCase(sigAlgName)) {
             params = CryptoConfig.createRSAn(2048);
         } else if ("SHA384withRSA".equalsIgnoreCase(sigAlgName)) {
             params = CryptoConfig.createRSAn(4096);
@@ -113,6 +122,9 @@ public class CryptoFactoryHelper {
                 break;
             case RSA_16384:
                 newFactory = CryptoFactory.newInstance(CryptoConfig.createRSAn(16384));
+                break;
+            case ML_DSA_65:
+                newFactory = CryptoFactory.newInstance(CryptoConfig.createMlDsa65());
                 break;
             default: {
                 newFactory = CryptoFactory.newInstance();

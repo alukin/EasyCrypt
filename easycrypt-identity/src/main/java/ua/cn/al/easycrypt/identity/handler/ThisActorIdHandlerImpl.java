@@ -80,8 +80,12 @@ public class ThisActorIdHandlerImpl implements ThisActorIdHandler {
     @Override
     public  CertAndKey generateSelfSignedCert(ExtCSR csr) {
         CertAndKey certAndKey = csr.getSelfSignedX509PEM();
+        if (certAndKey == null) {
+            return null;
+        }
         pvtKey = certAndKey.getPvtKey();
         myCert = new ExtCert(certAndKey.getCert());
+        cryptoFactory = CryptoFactoryHelper.createFactory(myCert.getCertificate());
         return certAndKey;
     }
     

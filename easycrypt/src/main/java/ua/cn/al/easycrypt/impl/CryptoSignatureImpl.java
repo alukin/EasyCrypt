@@ -17,6 +17,7 @@
 package ua.cn.al.easycrypt.impl;
 
 import ua.cn.al.easycrypt.AsymKeysHolder;
+import ua.cn.al.easycrypt.CryptoConfig;
 import ua.cn.al.easycrypt.CryptoNotValidException;
 import ua.cn.al.easycrypt.CryptoParams;
 import ua.cn.al.easycrypt.CryptoSignature;
@@ -125,6 +126,9 @@ public class CryptoSignatureImpl implements CryptoSignature {
     @Override
     public byte[] signPlain(byte[] message) throws CryptoNotValidException {
         byte[] asn1result = sign(message);
+        if (CryptoConfig.ML_DSA_65.equals(params.getSignatureAlgorythm())) {
+            return asn1result;
+        }
         byte[] plainResult;
 
         List<BigInteger> dsInts = new ArrayList<>();
@@ -179,6 +183,9 @@ public class CryptoSignatureImpl implements CryptoSignature {
 
     @Override
     public boolean verifyPlain(byte[] message, byte[] signature) {
+        if (CryptoConfig.ML_DSA_65.equals(params.getSignatureAlgorythm())) {
+            return verify(message, signature);
+        }
 
         if (signature.length != 132) {
             return false;

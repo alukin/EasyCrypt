@@ -28,6 +28,7 @@ import org.bouncycastle.jce.provider.BouncyCastleProvider;
  * @author Oleksiy Lukin alukin@gmail.com
  */
 public class CryptoConfig {
+    public static final String ML_DSA_65 = "ML-DSA-65";
     private static final Logger log = LoggerFactory.getLogger(CryptoConfig.class);
 
     private static Provider provider;
@@ -79,7 +80,8 @@ public class CryptoConfig {
         RSA_2048,
         RSA_4096,
         RSA_8192,
-        RSA_16384
+        RSA_16384,
+        ML_DSA_65
     }
 
     /** Default parameters for AES-256-GCM, P-521 ECDSA, SHA-512 and PBKDF2-HMAC-SHA256. */
@@ -91,31 +93,44 @@ public class CryptoConfig {
         return createEcParams(521, "secp521r1", "SHA-512", "SHA512withECDSA", 256);
     }
 
+    /** Pure ML-DSA-65 signing with the default symmetric encryption parameters. */
+    public static CryptoParams createMlDsa65() {
+        return symmetricParams(256)
+                .signatureSchema(ML_DSA_65)
+                .signatureAlgorythm(ML_DSA_65)
+                .digester("SHA-512")
+                .build();
+    }
+
     static CryptoParams createSecp384r1() {
         return createEcParams(384, "secp384r1", "SHA-384", "SHA384withECDSA", 256);
     }
 
     private static CryptoParams createEcParams(int bits, String curve, String digest,
             String signatureAlgorithm, int aesBits) {
-        CryptoParams.CryptoParamsBuilder builder = new CryptoParams.CryptoParamsBuilder()
+        return symmetricParams(aesBits)
                 .signatureSchema("EC") //EC only for Oracle provider
                 .baseKeyLen(bits)
                 .defaultCurve(curve)
-                .symCipher("AES/GCM/NoPadding")
                 .asymCipher("AES/GCM/NoPadding")
                 .asymIesCipher("ECIESwithAES-CBC")
                 .digester(digest)
                 .signatureAlgorythm(signatureAlgorithm)
+                .iesIvLen(16)
+                .keyAgreementDigester("SHA-256")
+                .build();
+    }
+
+    private static CryptoParams.CryptoParamsBuilder symmetricParams(int aesBits) {
+        return new CryptoParams.CryptoParamsBuilder()
+                .symCipher("AES/GCM/NoPadding")
                 .keyDerivationFn("PBKDF2WithHmacSHA256") //produces 256 bit key
                 .pbkdf2Iterations(CryptoParams.PBKDF2_ITERATIONS)
-                .gcmAuthTagLenBits(128)
-                .aesIvLen(12) //12 bytes
-                .iesIvLen(16) //16 bytes
+                .gcmAuthTagLenBits(CryptoParams.GCM_AUTH_TAG_LEN_BITS)
+                .aesIvLen(CryptoParams.AES_IV_LEN)
                 .aesKeyLen(aesBits / Byte.SIZE)
                 .aesGcmSaltLen(4) //4 of 12 bytes
-                .aesGcmNonceLen(8) //8 of 12 bytes
-                .keyAgreementDigester("SHA-256");
-        return builder.build();
+                .aesGcmNonceLen(8);
     }
 
     public static CryptoParams createRSAn(int keylen) {
@@ -123,20 +138,12 @@ public class CryptoConfig {
             log.error("Unsupported key length: {}", keylen);
             return null;
         }
-        CryptoParams.CryptoParamsBuilder builder = new CryptoParams.CryptoParamsBuilder()
+        CryptoParams.CryptoParamsBuilder builder = symmetricParams(256)
                 .signatureSchema("RSA") //EC only for Oracle provider
                 .defaultCurve("")
-                .symCipher("AES/GCM/NoPadding")
                 .asymCipher("AES/GCM/NoPadding")
                 .asymIesCipher("RSA/ECB/PKCS1Padding")
-                .keyDerivationFn("PBKDF2WithHmacSHA256") //produces 256 bit key
-                .pbkdf2Iterations(CryptoParams.PBKDF2_ITERATIONS)
-                .gcmAuthTagLenBits(128)
-                .aesIvLen(12) //12 bytes
                 .iesIvLen(16) //16 bytes
-                .aesKeyLen(256 / 8) //32 bytes
-                .aesGcmSaltLen(4) //4 of 12 bytes
-                .aesGcmNonceLen(8) //8 of 12 bytes
                 .keyAgreementDigester("SHA-256");
         if (keylen == 2048) {
             builder.baseKeyLen(2048).digester("SHA-256").signatureAlgorythm("SHA256withRSA");

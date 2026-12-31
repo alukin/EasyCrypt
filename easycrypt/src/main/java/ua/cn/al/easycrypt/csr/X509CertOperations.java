@@ -35,6 +35,14 @@ public interface X509CertOperations {
 
     PKCS10CertificationRequest createX509CertificateRequest(KeyPair kp, CertificateRequestData certData, boolean allowCertSign, String challengePassword) throws IOException;
 
-    public X509Certificate signCert(PKCS10CertificationRequest req, X509Certificate caCert, PrivateKey caKey, Date validityBegin, Date validityEnd);
+    /**
+     * Issues an end-entity signing certificate after verifying the CSR signature
+     * and the issuer key. The caller authorizes the requested subject before
+     * issuance. The certificate uses an issuer-controlled signing key usage and
+     * omits extensions requested by the CSR.
+     *
+     * @return the issued certificate, or null if issuance fails
+     */
+    X509Certificate signCert(PKCS10CertificationRequest req, X509Certificate caCert, PrivateKey caKey, Date validityBegin, Date validityEnd);
     
 }
