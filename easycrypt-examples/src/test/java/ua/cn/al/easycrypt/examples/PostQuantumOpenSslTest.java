@@ -37,6 +37,7 @@ import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.condition.EnabledIfSystemProperty;
 import org.junit.jupiter.api.io.TempDir;
 import ua.cn.al.easycrypt.CryptoConfig;
+import ua.cn.al.easycrypt.impl.cms.PostQuantumCms;
 
 import static org.junit.jupiter.api.Assertions.assertArrayEquals;
 import static org.junit.jupiter.api.Assertions.assertEquals;
@@ -69,7 +70,7 @@ class PostQuantumOpenSslTest {
 
         byte[] envelope = Files.readAllBytes(directory.resolve("envelope.der"));
         assertEnvelopeProfile(envelope);
-        byte[] decrypted = PostQuantumExample.decrypt(envelope, recipientCertificate, recipient.getPrivate(), bc);
+        byte[] decrypted = PostQuantumExample.decrypt(envelope, recipientCertificate, recipient.getPrivate());
         assertArrayEquals(PAYLOAD, decrypted);
     }
 
@@ -92,7 +93,7 @@ class PostQuantumOpenSslTest {
 
         X509Certificate recipientCertificate = readCertificate("recipient.pem");
         PostQuantumExample.validateTestChain(recipientCertificate, readCertificate("issuer.pem"));
-        byte[] envelope = PostQuantumExample.encrypt(PAYLOAD, recipientCertificate, CryptoConfig.getProvider());
+        byte[] envelope = PostQuantumCms.encrypt(PAYLOAD, recipientCertificate);
         assertEnvelopeProfile(envelope);
         Files.write(directory.resolve("envelope.der"), envelope);
         openSsl("cms", "-decrypt", "-binary", "-inform", "DER", "-in", "envelope.der",
@@ -101,7 +102,7 @@ class PostQuantumOpenSslTest {
         assertArrayEquals(PAYLOAD, Files.readAllBytes(directory.resolve("recovered.bin")));
     }
 
-    static void assertEnvelopeProfile(byte[] encoded) throws Exception {
+    private static void assertEnvelopeProfile(byte[] encoded) throws Exception {
         var content = ContentInfo.getInstance(ASN1Primitive.fromByteArray(encoded));
         assertEquals(CMSObjectIdentifiers.authEnvelopedData, content.getContentType());
         var envelope = AuthEnvelopedData.getInstance(content.getContent());

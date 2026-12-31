@@ -19,7 +19,6 @@ import java.math.BigInteger;
 import java.security.KeyPair;
 import java.security.KeyPairGenerator;
 import java.security.PrivateKey;
-import java.security.Provider;
 import java.security.PublicKey;
 import java.security.SecureRandom;
 import java.security.cert.CertPathValidator;
@@ -42,18 +41,9 @@ import org.bouncycastle.asn1.x509.KeyUsage;
 import org.bouncycastle.cert.jcajce.JcaX509CertificateConverter;
 import org.bouncycastle.cert.jcajce.JcaX509ExtensionUtils;
 import org.bouncycastle.cert.jcajce.JcaX509v3CertificateBuilder;
-import org.bouncycastle.cms.CMSAlgorithm;
-import org.bouncycastle.cms.CMSAuthEnvelopedData;
-import org.bouncycastle.cms.CMSAuthEnvelopedDataGenerator;
-import org.bouncycastle.cms.CMSProcessableByteArray;
-import org.bouncycastle.cms.RecipientInformation;
-import org.bouncycastle.cms.jcajce.JceCMSContentEncryptorBuilder;
-import org.bouncycastle.cms.jcajce.JceKEMAuthEnvelopedRecipient;
-import org.bouncycastle.cms.jcajce.JceKEMRecipientId;
-import org.bouncycastle.cms.jcajce.JceKEMRecipientInfoGenerator;
-import org.bouncycastle.operator.OutputAEADEncryptor;
 import org.bouncycastle.operator.jcajce.JcaContentSignerBuilder;
 import ua.cn.al.easycrypt.CryptoConfig;
+import ua.cn.al.easycrypt.impl.cms.PostQuantumCms;
 
 import static java.nio.charset.StandardCharsets.UTF_8;
 
@@ -64,41 +54,28 @@ public final class PostQuantumExample {
     }
 
     public static void main(String[] args) throws Exception {
-        Provider bc = CryptoConfig.getProvider();
         KeyPair issuer = KeyPairGenerator.getInstance("ML-DSA-65").generateKeyPair();
-        KeyPair recipient = KeyPairGenerator.getInstance("ML-KEM-768", bc).generateKeyPair();
+        KeyPair recipient = KeyPairGenerator.getInstance("ML-KEM-768", CryptoConfig.getProvider()).generateKeyPair();
         X509Certificate issuerCertificate = createIssuerCertificate(issuer);
         X509Certificate certificate = issueRecipientCertificate(issuerCertificate,
                 issuer.getPrivate(), recipient.getPublic(), "urn:easycrypt:example:recipient");
         validateTestChain(certificate, issuerCertificate);
 
         byte[] plaintext = "EasyCrypt post-quantum example".getBytes(UTF_8);
-        byte[] encoded = encrypt(plaintext, certificate, bc);
-        byte[] decrypted = decrypt(encoded, certificate, recipient.getPrivate(), bc);
+        byte[] encoded = PostQuantumCms.encrypt(plaintext, certificate);
+        byte[] decrypted = decrypt(encoded, certificate, recipient.getPrivate());
         if (!Arrays.equals(plaintext, decrypted)) {
             throw new IllegalStateException("CMS decryption did not recover the original message");
         }
         System.out.println("Verified the ML-DSA-65 recipient certificate and the ML-KEM-768 CMS round trip.");
     }
 
-    static byte[] encrypt(byte[] plaintext, X509Certificate recipient, Provider bc) throws Exception {
-        var generator = new CMSAuthEnvelopedDataGenerator();
-        generator.addRecipientInfoGenerator(new JceKEMRecipientInfoGenerator(recipient, CMSAlgorithm.AES256_WRAP)
-                .setProvider(bc)
-                .setKDF(CMSAlgorithm.SHA256_HKDF));
-        var encryptor = (OutputAEADEncryptor) new JceCMSContentEncryptorBuilder(CMSAlgorithm.AES256_GCM)
-                .setProvider(bc)
-                .build();
-        return generator.generate(new CMSProcessableByteArray(plaintext), encryptor).getEncoded();
-    }
-
-    static byte[] decrypt(byte[] encoded, X509Certificate certificate, PrivateKey key, Provider bc) throws Exception {
-        var message = new CMSAuthEnvelopedData(encoded);
-        RecipientInformation entry = message.getRecipientInfos().get(new JceKEMRecipientId(certificate));
-        if (entry == null) {
+    static byte[] decrypt(byte[] encoded, X509Certificate certificate, PrivateKey key) throws Exception {
+        var envelope = PostQuantumCms.read(encoded);
+        if (!envelope.matches(certificate)) {
             throw new IllegalArgumentException("The CMS message has no entry for this recipient");
         }
-        return entry.getContent(new JceKEMAuthEnvelopedRecipient(key).setProvider(bc));
+        return envelope.decrypt(key);
     }
 
     static X509Certificate createIssuerCertificate(KeyPair issuer) throws Exception {

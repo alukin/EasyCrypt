@@ -56,10 +56,8 @@ jobs:
         with:
           name: openssl-public-${{ github.run_attempt }}
           path: target/hosted-pilot/peer-public
-      - name: Validate recipient rotation and encrypt for OpenSSL
-        run: |
-          ./mvnw -B -ntp -pl easycrypt-examples -am test -Dtest=PostQuantumHostedPeerTest \
-            -Dsurefire.failIfNoSpecifiedTests=false -Deasycrypt.hosted.phase=send -Deasycrypt.hosted.dir="$PWD/$PILOT_DIR"
+      - name: Validate recipient rotation and encrypt for OpenSSL with the packaged CLI
+        run: bash .github/scripts/post-quantum-java-cli.sh send
       - name: Publish EasyCrypt CMS envelopes
         uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
         with:
@@ -77,10 +75,8 @@ jobs:
         with:
           name: openssl-messages-${{ github.run_attempt }}
           path: target/hosted-pilot/incoming
-      - name: Decrypt OpenSSL envelopes with the original and rotated Java keys
-        run: |
-          ./mvnw -B -ntp -pl easycrypt-examples -am test -Dtest=PostQuantumHostedPeerTest \
-            -Dsurefire.failIfNoSpecifiedTests=false -Deasycrypt.hosted.phase=receive -Deasycrypt.hosted.dir="$PWD/$PILOT_DIR"
+      - name: Decrypt OpenSSL envelopes with the original and rotated Java keys using the packaged CLI
+        run: bash .github/scripts/post-quantum-java-cli.sh receive
 
   openssl:
     name: OpenSSL peer

@@ -60,6 +60,7 @@ import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
 import ua.cn.al.easycrypt.CryptoConfig;
+import ua.cn.al.easycrypt.impl.cms.PostQuantumCms;
 
 import static java.nio.charset.StandardCharsets.UTF_8;
 import static org.junit.jupiter.api.Assertions.assertArrayEquals;
@@ -95,7 +96,7 @@ class PostQuantumPilotTest {
         byte[] earlier = "before rotation".getBytes(UTF_8);
         validateRecipient(currentCertificate, RECIPIENT_URI, trustAnchor,
                 issueCrl(1, now.minusSeconds(10), now.plusSeconds(3600), null));
-        byte[] earlierEnvelope = PostQuantumExample.encrypt(earlier, currentCertificate, bc);
+        byte[] earlierEnvelope = PostQuantumCms.encrypt(earlier, currentCertificate);
 
         byte[] later = "after rotation".getBytes(UTF_8);
         X509CRL rotationCrl = issueCrl(2, now.minusSeconds(5), now.plusSeconds(3600),
@@ -103,7 +104,7 @@ class PostQuantumPilotTest {
         assertEquals(BasicReason.REVOKED, assertThrows(CertPathValidatorException.class,
                 () -> validateRecipient(currentCertificate, RECIPIENT_URI, trustAnchor, rotationCrl)).getReason());
         validateRecipient(replacementCertificate, RECIPIENT_URI, trustAnchor, rotationCrl);
-        byte[] laterEnvelope = PostQuantumExample.encrypt(later, replacementCertificate, bc);
+        byte[] laterEnvelope = PostQuantumCms.encrypt(later, replacementCertificate);
 
         char[] password = new char[32];
         var random = new SecureRandom();
@@ -266,6 +267,6 @@ class PostQuantumPilotTest {
     static byte[] decryptStored(byte[] envelope, KeyStore store, String alias, char[] password) throws Exception {
         X509Certificate certificate = (X509Certificate) store.getCertificate(alias);
         PrivateKey key = (PrivateKey) store.getKey(alias, password);
-        return PostQuantumExample.decrypt(envelope, certificate, key, CryptoConfig.getProvider());
+        return PostQuantumExample.decrypt(envelope, certificate, key);
     }
 }

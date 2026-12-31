@@ -48,6 +48,7 @@ public class Main {
         cmdParser.addSubcommand(keystore);
         cmdParser.addSubcommand(certreq);
         cmdParser.addSubcommand(x509);
+        cmdParser.addSubcommand(new CmsCommand());
         
         cmdParser.setCommandName("easycryptutil");
         
@@ -83,8 +84,12 @@ public class Main {
 //            LogManager.getLogger("ua.cn.al").setLevel(org.apache.log4j.Level.ERROR);
 //        }
         
-        cp = new CommandProcessor(args.storefile, args.storealias, args.storepass, args.keypass);
         ParseResult sc = cmdParser.getParseResult().subcommand();
+        if (sc != null && sc.commandSpec().userObject() instanceof CmsCommand) {
+            System.exit(new CommandLine.RunLast().execute(cmdParser.getParseResult()));
+            return;
+        }
+        cp = new CommandProcessor(args.storefile, args.storealias, args.storepass, args.keypass);
         
         String commandName ="";
         if(sc!=null){

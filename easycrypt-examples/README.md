@@ -41,7 +41,7 @@ The pilot uses one issuing CA and synthetic recipients. It validates the expecte
 
 ### Hosted dry run
 
-Run **Hosted post-quantum pilot** from the repository's Actions tab. Separate standard GitHub-hosted jobs run Java 25 and OpenSSL. Each issues its own temporary certificates and CRLs, validates the peer's public material, and exchanges synthetic CMS envelopes before and after rotation. Each job decrypts both incoming envelopes and checks the exact payload bytes. The workflow bootstraps test trust from artifacts within the same run. Only public certificates, fingerprints, CRLs, and ciphertext are uploaded. Each peer keeps its temporary private keys on its own runner.
+Run **Hosted post-quantum pilot** from the repository's Actions tab. Separate standard GitHub-hosted jobs run the packaged EasyCrypt CLI and OpenSSL. Each issues its own temporary certificates and CRLs, validates the peer's public material, and exchanges synthetic CMS envelopes before and after rotation. Each job decrypts both incoming envelopes and checks the exact payload bytes. The workflow bootstraps test trust from artifacts within the same run. Only public certificates, fingerprints, CRLs, and ciphertext are uploaded. Each peer keeps its temporary private keys on its own runner.
 
 Rerun both jobs together so each peer receives artifacts generated in the same attempt.
 

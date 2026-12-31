@@ -2,7 +2,7 @@
 JAR_PATH=./target/easycrypt.jar
 
 if [ -x ./target/easycrypt ] ; then
-    ./target/easycrypt $@
+    ./target/easycrypt "$@"
 else     
-    java -jar ${JAR_PATH} $@
+    java -jar "${JAR_PATH}" "$@"
 fi    

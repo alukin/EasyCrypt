@@ -21,10 +21,6 @@ import java.security.KeyPairGenerator;
 import java.security.KeyStore;
 import java.security.MessageDigest;
 import java.security.SecureRandom;
-import java.security.cert.CertPathValidatorException;
-import java.security.cert.CertPathValidatorException.BasicReason;
-import java.security.cert.CertificateFactory;
-import java.security.cert.X509CRL;
 import java.security.cert.X509Certificate;
 import java.time.Instant;
 import java.util.Arrays;
@@ -34,18 +30,12 @@ import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.condition.EnabledIfSystemProperty;
 import ua.cn.al.easycrypt.CryptoConfig;
 
-import static java.nio.charset.StandardCharsets.ISO_8859_1;
-import static org.junit.jupiter.api.Assertions.assertArrayEquals;
-import static org.junit.jupiter.api.Assertions.assertEquals;
-import static org.junit.jupiter.api.Assertions.assertThrows;
-
+@EnabledIfSystemProperty(named = "easycrypt.hosted.phase", matches = "prepare")
 class PostQuantumHostedPeerTest {
 
     private static final String JAVA_URI = "https://pilot.example.test/recipients/java";
-    private static final String OPENSSL_URI = "https://pilot.example.test/recipients/openssl";
 
     @Test
-    @EnabledIfSystemProperty(named = "easycrypt.hosted.phase", matches = "prepare")
     void prepareJavaPeer() throws Exception {
         Path publicFiles = Files.createDirectories(directory().resolve("public"));
         Path privateFiles = Files.createDirectories(directory().resolve("private"));
@@ -87,56 +77,6 @@ class PostQuantumHostedPeerTest {
         }
     }
 
-    @Test
-    @EnabledIfSystemProperty(named = "easycrypt.hosted.phase", matches = "send")
-    void encryptForOpenSslPeer() throws Exception {
-        Path peerPublic = directory().resolve("peer-public");
-        var issuer = readCertificate(peerPublic.resolve("issuer.pem"));
-        assertEquals(Files.readString(peerPublic.resolve("issuer.sha256")).strip(), fingerprint(issuer));
-        var current = readCertificate(peerPublic.resolve("recipient-v1.pem"));
-        var replacement = readCertificate(peerPublic.resolve("recipient-v2.pem"));
-        var currentCrl = readCrl(peerPublic.resolve("current.crl.pem"));
-        var rotationCrl = readCrl(peerPublic.resolve("rotation.crl.pem"));
-        Path outgoing = Files.createDirectories(directory().resolve("outgoing"));
-        PostQuantumPilotTest.validateRecipient(current, OPENSSL_URI, issuer, currentCrl);
-        writeEnvelope(outgoing, "v1", current);
-        var error = assertThrows(CertPathValidatorException.class,
-                () -> PostQuantumPilotTest.validateRecipient(current, OPENSSL_URI, issuer, rotationCrl));
-        assertEquals(BasicReason.REVOKED, error.getReason());
-        PostQuantumPilotTest.validateRecipient(replacement, OPENSSL_URI, issuer, rotationCrl);
-
-        writeEnvelope(outgoing, "v2", replacement);
-    }
-
-    @Test
-    @EnabledIfSystemProperty(named = "easycrypt.hosted.phase", matches = "receive")
-    void decryptFromOpenSslPeer() throws Exception {
-        Path privateFiles = directory().resolve("private");
-        char[] password = Files.readString(privateFiles.resolve("password")).toCharArray();
-        try {
-            KeyStore store = PostQuantumPilotTest.loadStore(privateFiles.resolve("recipient.p12"), password);
-            for (String version : new String[]{"v1", "v2"}) {
-                byte[] envelope = Files.readAllBytes(directory().resolve("incoming").resolve(version + ".cms"));
-                PostQuantumOpenSslTest.assertEnvelopeProfile(envelope);
-                assertArrayEquals(payload("openssl", version),
-                        PostQuantumPilotTest.decryptStored(envelope, store, "recipient-" + version, password));
-            }
-        } finally {
-            Arrays.fill(password, '\0');
-        }
-    }
-
-    private static void writeEnvelope(Path outgoing, String version, X509Certificate recipient) throws Exception {
-        byte[] envelope = PostQuantumExample.encrypt(payload("java", version), recipient, CryptoConfig.getProvider());
-        PostQuantumOpenSslTest.assertEnvelopeProfile(envelope);
-        Files.write(outgoing.resolve(version + ".cms"), envelope);
-    }
-
-    private static byte[] payload(String peer, String version) {
-        return ("EasyCrypt hosted pilot " + peer + " " + version + "\r\n\u0000\u00a5\u00ff")
-                .getBytes(ISO_8859_1);
-    }
-
     private static Path directory() {
         return Path.of(System.getProperty("easycrypt.hosted.dir"));
     }
@@ -148,18 +88,6 @@ class PostQuantumHostedPeerTest {
     private static void writePem(Path path, Object value) throws Exception {
         try (var writer = new JcaPEMWriter(Files.newBufferedWriter(path))) {
             writer.writeObject(value);
-        }
-    }
-
-    private static X509Certificate readCertificate(Path path) throws Exception {
-        try (var input = Files.newInputStream(path)) {
-            return (X509Certificate) CertificateFactory.getInstance("X.509").generateCertificate(input);
-        }
-    }
-
-    private static X509CRL readCrl(Path path) throws Exception {
-        try (var input = Files.newInputStream(path)) {
-            return (X509CRL) CertificateFactory.getInstance("X.509").generateCRL(input);
         }
     }
 }
