@@ -36,6 +36,8 @@ import java.util.Set;
 import org.bouncycastle.asn1.x500.X500Name;
 import org.bouncycastle.asn1.x509.BasicConstraints;
 import org.bouncycastle.asn1.x509.Extension;
+import org.bouncycastle.asn1.x509.GeneralName;
+import org.bouncycastle.asn1.x509.GeneralNames;
 import org.bouncycastle.asn1.x509.KeyUsage;
 import org.bouncycastle.cert.jcajce.JcaX509CertificateConverter;
 import org.bouncycastle.cert.jcajce.JcaX509ExtensionUtils;
@@ -67,7 +69,7 @@ public final class PostQuantumExample {
         KeyPair recipient = KeyPairGenerator.getInstance("ML-KEM-768", bc).generateKeyPair();
         X509Certificate issuerCertificate = createIssuerCertificate(issuer);
         X509Certificate certificate = issueRecipientCertificate(issuerCertificate,
-                issuer.getPrivate(), recipient.getPublic());
+                issuer.getPrivate(), recipient.getPublic(), "urn:easycrypt:example:recipient");
         validateTestChain(certificate, issuerCertificate);
 
         byte[] plaintext = "EasyCrypt post-quantum example".getBytes(UTF_8);
@@ -103,7 +105,7 @@ public final class PostQuantumExample {
         var name = new X500Name("CN=Example Issuer");
         var builder = certificateBuilder(name, name, issuer.getPublic());
         builder.addExtension(Extension.basicConstraints, true, new BasicConstraints(true));
-        builder.addExtension(Extension.keyUsage, true, new KeyUsage(KeyUsage.keyCertSign));
+        builder.addExtension(Extension.keyUsage, true, new KeyUsage(KeyUsage.keyCertSign | KeyUsage.cRLSign));
         var extensions = new JcaX509ExtensionUtils();
         builder.addExtension(Extension.subjectKeyIdentifier, false,
                 extensions.createSubjectKeyIdentifier(issuer.getPublic()));
@@ -111,10 +113,12 @@ public final class PostQuantumExample {
     }
 
     static X509Certificate issueRecipientCertificate(X509Certificate issuer, PrivateKey issuerKey,
-            PublicKey recipient) throws Exception {
+            PublicKey recipient, String recipientUri) throws Exception {
         var issuerName = X500Name.getInstance(issuer.getSubjectX500Principal().getEncoded());
         var builder = certificateBuilder(issuerName, new X500Name("CN=Example Recipient"), recipient);
         builder.addExtension(Extension.keyUsage, true, new KeyUsage(KeyUsage.keyEncipherment));
+        builder.addExtension(Extension.subjectAlternativeName, false,
+                new GeneralNames(new GeneralName(GeneralName.uniformResourceIdentifier, recipientUri)));
         var extensions = new JcaX509ExtensionUtils();
         builder.addExtension(Extension.authorityKeyIdentifier, false, extensions.createAuthorityKeyIdentifier(issuer));
         builder.addExtension(Extension.subjectKeyIdentifier, false, extensions.createSubjectKeyIdentifier(recipient));

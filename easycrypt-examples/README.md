@@ -27,4 +27,21 @@ With OpenSSL 4.0.4 on `PATH`, run the opt-in tests from the repository root:
 ./mvnw -pl easycrypt-examples -am verify -Deasycrypt.test.openssl=true
 ```
 
-Each implementation validates the other's ML-DSA-65 certificate chain and decrypts its CMS envelope. The tests check the encoded algorithm identifiers and the recovered binary payload. OpenSSL generates test-only keys in the test's temporary directory. Production integration needs a deployment-specific trust and revocation policy, key storage, and tests with the intended recipients. [OpenSSL CMS documentation](https://docs.openssl.org/4.0/man1/openssl-cms/)
+Each implementation validates the other's ML-DSA-65 certificate chain and decrypts its CMS envelope. The tests check the encoded algorithm identifiers and the recovered binary payload. OpenSSL generates test-only keys in the test's temporary directory. [OpenSSL CMS documentation](https://docs.openssl.org/4.0/man1/openssl-cms/)
+
+### Recipient pilot
+
+Run the local pilot with JDK 25 from the repository root:
+
+```sh
+./mvnw -pl easycrypt-examples -am test -Dtest=PostQuantumPilotTest -Dsurefire.failIfNoSpecifiedTests=false
+```
+
+The pilot uses one issuing CA and synthetic recipients. It validates the expected recipient URI and ML-KEM-768 public key against an explicit trust anchor and a current signed CRL. The recipient certificate must allow only key encipherment. The pilot rejects revoked certificates, missing or stale CRLs, incorrectly signed CRLs, and unexpected recipients. It rotates the recipient key under a new alias, restores the password-protected PKCS#12 backup, and decrypts messages written before and after rotation. [RFC 5280](https://www.rfc-editor.org/rfc/rfc5280.html) · [RFC 9935](https://www.rfc-editor.org/rfc/rfc9935.html)
+
+For a partner pilot:
+
+1. Record the intended recipient, endpoint, and supported CMS profile. Verify the trust anchor fingerprint through an authenticated channel and agree on the recipient URI and CRL source. Keep the latest accepted CRL number so an older still-valid CRL cannot replace it.
+2. Provision a distinct alias for each key generation. Keep PKCS#12 files and their passphrases in separate access-controlled stores. Verify backup restoration before enabling the new alias. Retain prior decryption keys according to the agreed data-retention and incident-response policies.
+3. Exchange synthetic payloads in both directions. Verify profile and byte-for-byte recovery through the actual transport. Rotate the recipient certificate, confirm the old certificate is rejected for new sends, and confirm authorized recovery of earlier messages from backup. Expand only after both sides record those results.
+4. If the pilot fails, stop new pilot sends and preserve the ability to read messages already sent. Require an explicit policy decision for any alternative protection.

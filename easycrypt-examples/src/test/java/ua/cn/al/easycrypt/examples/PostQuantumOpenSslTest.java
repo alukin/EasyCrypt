@@ -58,7 +58,7 @@ class PostQuantumOpenSslTest {
         var recipient = KeyPairGenerator.getInstance("ML-KEM-768", bc).generateKeyPair();
         var issuerCertificate = PostQuantumExample.createIssuerCertificate(issuer);
         var recipientCertificate = PostQuantumExample.issueRecipientCertificate(
-                issuerCertificate, issuer.getPrivate(), recipient.getPublic());
+                issuerCertificate, issuer.getPrivate(), recipient.getPublic(), "urn:easycrypt:interop:recipient");
         writeCertificate("issuer.pem", issuerCertificate);
         writeCertificate("recipient.pem", recipientCertificate);
 
