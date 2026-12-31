@@ -1,3 +1,12 @@
+Release 1.5.0
+    - Build with Java 25 LTS and the Maven 3.10.3 wrapper. Use Bouncy Castle 1.87.
+    - Use fresh 96-bit IVs for AES-GCM messages and new wallet writes. Verify stream authentication before returning plaintext.
+    - Encrypt for ML-KEM-768 X.509 recipients with interoperable CMS envelopes and the opt-in CLI commands.
+    - Opt into ML-DSA-65 signing, certificate requests, and X.509 issuance. Keep P-521 as the default and verify historical signatures.
+    - Save versioned passphrase wallets with authenticated KDF metadata and reopen historical raw-key wallets.
+    - Protect new PKCS#8 exports with PBKDF2-HMAC-SHA256 and PKCS#12 files with AES and PBMAC1.
+    - Build a local Maven Central bundle for the parent POM and both library modules.
+
 Release 1.0.0
     Initial rtelease
 

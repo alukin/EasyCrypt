@@ -1,82 +1,59 @@
-# EasyCrypt, Cryptography Made Easy
+# EasyCrypt
 
-Cryptography should be easy to use and hard to misuse. Cryptography should be boring.
+EasyCrypt is a Java 25 toolkit for authenticated encryption, digital signatures, X.509 identities, and encrypted key and wallet storage. It provides a Java library and a command-line tool built on the JDK cryptographic APIs and Bouncy Castle.
 
-EasyCrypt is a Java library and utility written in Java that implements military-grade Elliptic-curve cryptography (ECC)
-and related algorithms with an extremely simple interface. Programmers can just initialize the library with the
-appropriate preset, and then use simple operations to generate keys, encrypt and decrypt data. Support of RSA-based
-cryptography also is present for compatibility reasons.
+## What's new in 1.5.0
 
-Please see __easycrypt-examples__ sub-project for examples
+- **Authenticated encryption.** New AES-GCM messages and wallet writes use fresh 96-bit IVs. The streaming decryption API verifies the authentication tag before returning plaintext. The library can still read historical wallet, ECIES, and raw RSA data.
+- **Post-quantum recipient encryption.** The library and CLI support single-recipient ML-KEM-768 CMS envelopes that interoperate with OpenSSL. The CLI checks the recipient identity, pinned trust anchor, and signed revocation information before encryption.
+- **Opt-in post-quantum signing.** ML-DSA-65 supports detached signatures, PKCS#10 requests, and X.509 signing certificates. P-521 ECDSA remains the default signing profile. The Java/OpenSSL rehearsal covers both directions of the CMS exchange and checks that a retired signer is rejected after rotation. [Hosted interoperability rehearsal](https://github.com/alukin/EasyCrypt/actions/runs/52969995569)
+- **Passphrase wallets and key storage.** Versioned wallets store the KDF algorithm, salt, and work factor as authenticated metadata. PKCS#8 exports use PBKDF2-HMAC-SHA256, and new PKCS#12 files use AES with PBMAC1 integrity protection.
 
-___The Goals of EasyCrypt design are:___
+See the [library guide](easycrypt/README.md) for the APIs, file formats, and migration notes.
 
-1. Provide strong cryptography swiss knife with proper parameters of all algorithms.
-2. Easy of use. You do not need to know how different algorithms work inside or how to combine algorithms in the
-   crypto system. You choose the appropriate preset and just use it.
-3. Extensibility. It should be easy to add new algorithms and configurations.
-4. It is written in Java and uses the BouncyCastle library. It can be used as-is in any JVM language. Java code of the
-   library is mature and production-ready.
+## Build and run
 
-## Components
+Use a current security-patched JDK 25 LTS. Run the checked-in Maven wrapper from the repository root:
 
-* [EasyCrypt library](easycrypt) Java library, builds into a JAR file
-* [EasyCrypt util](easycrypt-util) OpenSSL-like utility
-* [EasyCrypt examples](easycrypt-examples) Examples of code
-* [EasyCrypt identity](easycrypt-dentity) X.509 based identity library
-* [EasyCrypt identity examples](easycrypt-dentity-examples) X.509 based identity library examples
+```sh
+./mvnw clean verify
+```
 
-For component description and other documentation, please see REAME.md files in the directory of the component.
+To install the library artifacts in your local Maven repository:
 
-## History
+```sh
+./mvnw -pl easycrypt,easycrypt-identity -am install
+```
 
-The previous "incarnation" of this library, called fb-crypto has another two compatible libraries with a very similar
-interface written in C++ and JavaScript/TypeScript. All three libraries have a common compatibility test suite to ensure
-full interoperability. This work was one of my open-source projects at FirstBridge company.
+The library coordinates are `ua.cn.al:easycrypt:1.5.0` and `ua.cn.al:easycrypt-identity:1.5.0`. Both inherit from `ua.cn.al:easycrypt-parent:1.5.0`.
 
-This library contains Java code only, to be able to make a quick development, and may be used as upstream for former
-libraries.
+To build the command-line tool and view its commands:
 
-## Copyright
+```sh
+./mvnw -pl easycrypt-util -am package
+java -jar easycrypt-util/target/easycrypt.jar --help
+```
 
-EasyCrypt is free software and licensed under Apache 2.0 License starting from version 1.4.0.
+## Modules
 
-## Releases
+| Module | Purpose |
+| --- | --- |
+| [easycrypt](easycrypt/README.md) | Encryption, signatures, key derivation, wallets, keystores, and certificate operations |
+| [easycrypt-identity](easycrypt-identity) | X.509 identities and certificate-based signing and verification |
+| [easycrypt-util](easycrypt-util/README.md) | Command-line certificate tools and post-quantum CMS encryption and decryption |
+| [easycrypt-examples](easycrypt-examples/README.md) | Java examples and OpenSSL interoperability instructions |
+| [easycrypt-identity-examples](easycrypt-identity-examples) | Examples for the identity library |
 
-Current release is 1.4.0. It features streaming crypto and digesting interfaces, native builds with GraalVM, 
-and identity library with examples.
+For release packaging and Maven Central setup, see the [publishing guide](PUBLISHING.md). For earlier changes, see the [changelog](CHANGELOG).
 
-### How do I get set up? ###
+## History and credits
 
-* Build and run with a current security-patched JDK 25 LTS. The Maven wrapper downloads Maven 3.10.3. Run `./mvnw clean verify` from the repository root.
-* The `easycrypt` and `easycrypt-identity` library artifacts are intended for Maven Central publication. The CLI and example modules are not published.
+EasyCrypt grew out of fb-crypto, an open-source project at FirstBridge. The earlier project had C++ and JavaScript counterparts with a shared interoperability test suite. This repository contains the Java implementation.
 
-### Experimental stuff
+Thanks to Andrii Zinchenko for helping simplify the library API and to Serhii Lymar for the ElGamal implementation and other improvements.
 
-The goal of experiments is to compile Java code into objects usable from other languages, particularly C++, Rust and
-Javascript. There is no stable toolset yet, except GraalVM. If you know some other tools that can produce WebAssembly
-code from Java bytecode, please send me a note.
+## Contributing
 
-### GIT branches ###
+Report bugs with reproduction steps or a small example. Send feature and fix pull requests to the `develop` branch. For project questions, contact Oleksiy Lukin at <alukin@gmail.com>.
 
-* ___main___ — latest stable version
-* ___develop___ — latest development version
-* ___feature/FEATURE_NAME___ — new feature development to be merged with the 'develop' branch when complete
-
-### Contribution guidelines ###
-
-* If you find a bug, please write an issue with how to reproduce steps or an example
-* If you have a patch, enhancement, or new feature, please fork this project and make a cross-fork pull request to the
-  'develop' branch
-
-#### Credits
-
-Thanks to friends and colleagues:
-
-___Andrii Zinchenko___ for great help with making the library interfaсе simple and clear.
-
-___Serhii Lymar___ for ElGamal code and a big impact on library improvement.
-
-### Who do I talk to? ###
-
-Oleksiy Lukin <alukin@gmail.com>
+EasyCrypt is licensed under the [Apache License 2.0](LICENSE-2.0.txt).
