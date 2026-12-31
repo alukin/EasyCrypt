@@ -101,7 +101,7 @@ class PostQuantumOpenSslTest {
         assertArrayEquals(PAYLOAD, Files.readAllBytes(directory.resolve("recovered.bin")));
     }
 
-    private static void assertEnvelopeProfile(byte[] encoded) throws Exception {
+    static void assertEnvelopeProfile(byte[] encoded) throws Exception {
         var content = ContentInfo.getInstance(ASN1Primitive.fromByteArray(encoded));
         assertEquals(CMSObjectIdentifiers.authEnvelopedData, content.getContentType());
         var envelope = AuthEnvelopedData.getInstance(content.getContent());

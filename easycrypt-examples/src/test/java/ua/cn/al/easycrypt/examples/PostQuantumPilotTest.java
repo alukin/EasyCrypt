@@ -197,11 +197,16 @@ class PostQuantumPilotTest {
 
     private X509CRL issueCrl(int number, Instant from, Instant until, BigInteger revokedSerial, PrivateKey signingKey)
             throws Exception {
-        var builder = new JcaX509v2CRLBuilder(trustAnchor.getSubjectX500Principal(), Date.from(from));
+        return issueCrl(trustAnchor, signingKey, number, from, until, revokedSerial);
+    }
+
+    static X509CRL issueCrl(X509Certificate issuer, PrivateKey signingKey, int number, Instant from,
+            Instant until, BigInteger revokedSerial) throws Exception {
+        var builder = new JcaX509v2CRLBuilder(issuer.getSubjectX500Principal(), Date.from(from));
         builder.setNextUpdate(Date.from(until));
         builder.addExtension(Extension.cRLNumber, false, new CRLNumber(BigInteger.valueOf(number)));
         builder.addExtension(Extension.authorityKeyIdentifier, false,
-                new JcaX509ExtensionUtils().createAuthorityKeyIdentifier(trustAnchor.getPublicKey()));
+                new JcaX509ExtensionUtils().createAuthorityKeyIdentifier(issuer.getPublicKey()));
         if (revokedSerial != null) {
             builder.addCRLEntry(revokedSerial, Date.from(from), CRLReason.superseded);
         }
@@ -209,7 +214,7 @@ class PostQuantumPilotTest {
         return new JcaX509CRLConverter().getCRL(builder.build(signer));
     }
 
-    private static void validateRecipient(X509Certificate recipient, String expectedUri, X509Certificate issuer,
+    static void validateRecipient(X509Certificate recipient, String expectedUri, X509Certificate issuer,
             X509CRL crl) throws Exception {
         Date now = new Date();
         if (crl == null || crl.getThisUpdate().after(now) || crl.getNextUpdate() == null
@@ -244,7 +249,7 @@ class PostQuantumPilotTest {
         validator.validate(path, parameters);
     }
 
-    private static KeyStore loadStore(Path file, char[] password) throws Exception {
+    static KeyStore loadStore(Path file, char[] password) throws Exception {
         KeyStore store = KeyStore.getInstance("PKCS12");
         try (var input = Files.newInputStream(file)) {
             store.load(input, password);
@@ -252,13 +257,13 @@ class PostQuantumPilotTest {
         return store;
     }
 
-    private static void saveStore(KeyStore store, Path file, char[] password) throws Exception {
+    static void saveStore(KeyStore store, Path file, char[] password) throws Exception {
         try (var output = Files.newOutputStream(file)) {
             store.store(output, password);
         }
     }
 
-    private static byte[] decryptStored(byte[] envelope, KeyStore store, String alias, char[] password) throws Exception {
+    static byte[] decryptStored(byte[] envelope, KeyStore store, String alias, char[] password) throws Exception {
         X509Certificate certificate = (X509Certificate) store.getCertificate(alias);
         PrivateKey key = (PrivateKey) store.getKey(alias, password);
         return PostQuantumExample.decrypt(envelope, certificate, key, CryptoConfig.getProvider());
