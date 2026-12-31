@@ -1,6 +1,6 @@
 ## EasyCrypt Java lirbary
 
-Java crypto library designed for simplicity bu with military-grade cryptography inside.
+Java crypto library designed for simplicity but with military-grade cryptography inside.
 
 ## Compilation
 
