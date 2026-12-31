@@ -11,6 +11,7 @@
     <packaging>pom</packaging>
     <name>EasyCrypt Parent POM</name>
     <description>Build parent for the EasyCrypt cryptography libraries.</description>
+    <url>https://github.com/alukin/EasyCrypt</url>
     <organization>
         <name>Oleksiy Lukin</name>
         <url>https://github.com/alukin/EasyCrypt</url>
@@ -78,6 +79,7 @@
             <id>central-release</id>
             <properties>
                 <central.skipPublishing>true</central.skipPublishing>
+                <central.skipUpload>true</central.skipUpload>
             </properties>
             <build>
                 <plugins>
@@ -98,15 +100,18 @@
                     <plugin>
                         <groupId>org.sonatype.central</groupId>
                         <artifactId>central-publishing-maven-plugin</artifactId>
-                        <version>0.11.0</version>
+                        <version>0.12.0</version>
                         <extensions>true</extensions>
                         <configuration>
                             <publishingServerId>central</publishingServerId>
                             <autoPublish>false</autoPublish>
                             <skipPublishing>${central.skipPublishing}</skipPublishing>
-                            <excludeArtifact>easycryptutil</excludeArtifact>
-                            <excludeArtifact>easycrypt-examples</excludeArtifact>
-                            <excludeArtifact>easycrypt-identity-examples</excludeArtifact>
+                            <skipUpload>${central.skipUpload}</skipUpload>
+                            <excludeArtifacts>
+                                <excludeArtifact>easycryptutil</excludeArtifact>
+                                <excludeArtifact>easycrypt-examples</excludeArtifact>
+                                <excludeArtifact>easycrypt-identity-examples</excludeArtifact>
+                            </excludeArtifacts>
                         </configuration>
                     </plugin>
                 </plugins>

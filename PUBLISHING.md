@@ -11,7 +11,8 @@ The CLI and example modules remain in this repository and are not part of the re
 ## One-time setup
 
 1. **Manual step pending:** Register and verify the `ua.cn.al` namespace in the [Central Portal](https://central.sonatype.com/). This group ID corresponds to the `al.cn.ua` domain; use the verification method offered by the Portal for a namespace you control.
-2. Create a Central Portal user token and add it to Maven `settings.xml` under server ID `central`:
+2. Configure and unlock the release GPG key for Maven artifact signing. Keep the private key outside this repository. Ensure its public key is available from a keyserver supported by Central.
+3. If using the publisher API, configure a Central Portal user token in Maven `settings.xml` under server ID `central`:
 
    ```xml
    <settings>
@@ -25,26 +26,16 @@ The CLI and example modules remain in this repository and are not part of the re
    </settings>
    ```
 
-3. Configure a GPG key for Maven artifact signing. Keep the private key and Central credentials outside this repository.
-
-Until these steps are complete, local builds work, but release bundle preparation and publishing are not ready.
-
-The `central-release` profile expects the Central token under server ID `central`, including when preparing a bundle with uploads skipped.
+Keep Central credentials outside the repository. A local bundle requires a signing key. Uploading a bundle manually uses your Central Portal session.
 
 ## Build and inspect a release bundle
 
-The `central-release` profile signs the artifacts and prepares a Central bundle. Publishing is skipped by default:
+Select the `central-release` profile and enable staging to sign the three release artifacts and build a local bundle. The separate `central.skipUpload` setting defaults to `true` and keeps this command local. Maven Central credentials are optional for this step.
 
 ```sh
-./mvnw -Pcentral-release -pl easycrypt,easycrypt-identity -am clean deploy
+./mvnw -Pcentral-release -Dcentral.skipPublishing=false -pl easycrypt,easycrypt-identity -am clean deploy
 ```
 
-Inspect the generated bundle under each participating module's `target/central-publishing/` directory. It should contain the parent POM and the two library artifacts, with POM, binary JAR, sources JAR, Javadoc JAR, signatures, and generated checksums. It must not contain the CLI or examples.
+Inspect `target/central-publishing/central-bundle.zip` at the repository root. It contains the parent POM, both library POMs, binary/source/Javadoc JARs for both libraries, and detached signatures and checksums. The archive is scoped to the three release artifacts listed above.
 
-After confirming the bundle and completing the Central Portal namespace setup, upload it by setting `central.skipPublishing` to `false`:
-
-```sh
-./mvnw -Pcentral-release -Dcentral.skipPublishing=false -pl easycrypt,easycrypt-identity -am deploy
-```
-
-The profile leaves `autoPublish` disabled, so the validated deployment still requires an explicit publish action in the Central Portal. Do not reuse a version that has already been published; Central releases are immutable.
+After confirming the release signatures and verifying the namespace, upload the ZIP through the Central Portal and publish the validated deployment there. Check that the selected version is available before uploading. Published releases are immutable.

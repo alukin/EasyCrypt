@@ -4,7 +4,7 @@ The first phase prepares the Maven project structure and artifacts for publishin
 
 ## Phase 0: Prepare the library modules for public Maven publishing
 
-**Status:** Implemented locally. Binary/source/Javadoc JARs build, and local Maven dependency resolution succeeds. The `ua.cn.al` namespace must be registered in the Central Portal before an actual release.
+**Status:** Implemented locally. The opt-in profile stages and signs binary/source/Javadoc JARs and the parent POM with uploads disabled by default. The release uses the project signing key and the verified `ua.cn.al` namespace in Central. [Publishing guide](PUBLISHING.md)
 
 **Manual steps still outstanding:** Register/verify `ua.cn.al` in Central Portal, put a Central user token in Maven `settings.xml` as server `central`, configure a GPG signing key, then build and review a signed release bundle. Publishing itself remains a separate manual action.
 
