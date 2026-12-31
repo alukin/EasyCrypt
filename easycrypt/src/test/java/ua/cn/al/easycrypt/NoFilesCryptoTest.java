@@ -31,7 +31,6 @@ import java.security.cert.X509Certificate;
 import java.util.Arrays;
 
 import ua.cn.al.easycrypt.impl.ecc.AsymJCEECDHImpl;
-import ua.cn.al.easycrypt.impl.AbstractAsymCryptor;
 import ua.cn.al.easycrypt.impl.CryptoSignatureImpl;
 import ua.cn.al.easycrypt.impl.ecc.AsymJCEIESImpl;
 import ua.cn.al.easycrypt.impl.JCEDigestImpl;
@@ -42,6 +41,7 @@ import org.junit.jupiter.api.AfterEach;
 import static org.junit.jupiter.api.Assertions.assertArrayEquals;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
+import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 import static org.junit.jupiter.api.Assertions.fail;
 import org.junit.jupiter.api.BeforeAll;
@@ -247,8 +247,9 @@ public class NoFilesCryptoTest {
         instance1.setKeys(khA);
         byte[] encrypted = instance1.encrypt(plain.getBytes());
 
-        AbstractAsymCryptor instance2 = new AsymJCEIESImpl(params);
-        instance2.setKeys(khB);        
+        AsymCryptor instance2 = CryptoFactory.newInstance().getAsymCryptor();
+        instance2.setKeys(khB);
+        assertThrows(CryptoNotValidException.class, () -> instance2.encrypt(plain.getBytes()));
         byte[] decrypted = instance2.decrypt(encrypted);
         
         String text = new String(decrypted);

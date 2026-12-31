@@ -10,7 +10,7 @@ Use JDK 25 LTS with current security updates. From the repository root, run `./m
 
 `StreamingExample` shows bounded AES-GCM decryption that verifies the tag before returning plaintext.
 
-`PostQuantumExample` creates an ML-KEM-768 recipient certificate signed by an ML-DSA-65 test CA and validates the chain against that CA. It uses temporary keys generated in memory and round-trips the message with Bouncy Castle CMS AuthEnvelopedData, HKDF-SHA256, AES-256 key wrap, and AES-256-GCM. [RFC 9936](https://www.rfc-editor.org/rfc/rfc9936.html) · [RFC 9881](https://www.rfc-editor.org/rfc/rfc9881.html)
+`PostQuantumExample` creates an ML-KEM-768 recipient certificate signed by an ML-DSA-65 test CA and validates the chain against that CA. It generates temporary keys in memory and calls `CryptoFactory.getPostQuantumCryptor()` for the CMS round trip. `Introduction` uses the same API and adds a sender signature. [RFC 9936](https://www.rfc-editor.org/rfc/rfc9936.html) · [RFC 9881](https://www.rfc-editor.org/rfc/rfc9881.html)
 
 From the repository root:
 

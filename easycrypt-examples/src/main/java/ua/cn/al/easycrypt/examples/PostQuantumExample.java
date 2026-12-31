@@ -43,7 +43,7 @@ import org.bouncycastle.cert.jcajce.JcaX509ExtensionUtils;
 import org.bouncycastle.cert.jcajce.JcaX509v3CertificateBuilder;
 import org.bouncycastle.operator.jcajce.JcaContentSignerBuilder;
 import ua.cn.al.easycrypt.CryptoConfig;
-import ua.cn.al.easycrypt.impl.cms.PostQuantumCms;
+import ua.cn.al.easycrypt.CryptoFactory;
 
 import static java.nio.charset.StandardCharsets.UTF_8;
 
@@ -62,20 +62,13 @@ public final class PostQuantumExample {
         validateTestChain(certificate, issuerCertificate);
 
         byte[] plaintext = "EasyCrypt post-quantum example".getBytes(UTF_8);
-        byte[] encoded = PostQuantumCms.encrypt(plaintext, certificate);
-        byte[] decrypted = decrypt(encoded, certificate, recipient.getPrivate());
+        var cryptor = CryptoFactory.newInstance().getPostQuantumCryptor();
+        byte[] encoded = cryptor.encrypt(plaintext, certificate);
+        byte[] decrypted = cryptor.decrypt(encoded, certificate, recipient.getPrivate());
         if (!Arrays.equals(plaintext, decrypted)) {
             throw new IllegalStateException("CMS decryption did not recover the original message");
         }
         System.out.println("Verified the ML-DSA-65 recipient certificate and the ML-KEM-768 CMS round trip.");
-    }
-
-    static byte[] decrypt(byte[] encoded, X509Certificate certificate, PrivateKey key) throws Exception {
-        var envelope = PostQuantumCms.read(encoded);
-        if (!envelope.matches(certificate)) {
-            throw new IllegalArgumentException("The CMS message has no entry for this recipient");
-        }
-        return envelope.decrypt(key);
     }
 
     static X509Certificate createIssuerCertificate(KeyPair issuer) throws Exception {

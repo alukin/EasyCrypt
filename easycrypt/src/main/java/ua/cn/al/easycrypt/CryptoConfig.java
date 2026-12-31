@@ -82,26 +82,36 @@ public class CryptoConfig {
         RSA_16384
     }
 
+    /** Default parameters for AES-256-GCM, P-521 ECDSA, SHA-512 and PBKDF2-HMAC-SHA256. */
     public static CryptoParams createDefaultParams() {
         return createSecp521r1();
     }
 
     public static CryptoParams createSecp521r1() {
+        return createEcParams(521, "secp521r1", "SHA-512", "SHA512withECDSA", 256);
+    }
+
+    static CryptoParams createSecp384r1() {
+        return createEcParams(384, "secp384r1", "SHA-384", "SHA384withECDSA", 256);
+    }
+
+    private static CryptoParams createEcParams(int bits, String curve, String digest,
+            String signatureAlgorithm, int aesBits) {
         CryptoParams.CryptoParamsBuilder builder = new CryptoParams.CryptoParamsBuilder()
                 .signatureSchema("EC") //EC only for Oracle provider
-                .baseKeyLen(521)
-                .defaultCurve("secp521r1")
+                .baseKeyLen(bits)
+                .defaultCurve(curve)
                 .symCipher("AES/GCM/NoPadding")
                 .asymCipher("AES/GCM/NoPadding")
                 .asymIesCipher("ECIESwithAES-CBC")
-                .digester("SHA-512")
-                .signatureAlgorythm("SHA512withECDSA")
+                .digester(digest)
+                .signatureAlgorythm(signatureAlgorithm)
                 .keyDerivationFn("PBKDF2WithHmacSHA256") //produces 256 bit key
                 .pbkdf2Iterations(CryptoParams.PBKDF2_ITERATIONS)
                 .gcmAuthTagLenBits(128)
                 .aesIvLen(12) //12 bytes
                 .iesIvLen(16) //16 bytes
-                .aesKeyLen(256 / 8) //32 bytes
+                .aesKeyLen(aesBits / Byte.SIZE)
                 .aesGcmSaltLen(4) //4 of 12 bytes
                 .aesGcmNonceLen(8) //8 of 12 bytes
                 .keyAgreementDigester("SHA-256");
@@ -141,46 +151,10 @@ public class CryptoConfig {
     }
 
     public static CryptoParams createSecp256k1() {
-        CryptoParams.CryptoParamsBuilder builder = new CryptoParams.CryptoParamsBuilder()
-                .signatureSchema("EC") //EC only for Oracle provider
-                .baseKeyLen(256)
-                .defaultCurve("secp256k1")
-                .symCipher("AES/GCM/NoPadding")
-                .asymCipher("AES/GCM/NoPadding")
-                .asymIesCipher("ECIESwithAES-CBC")
-                .digester("SHA-256")
-                .signatureAlgorythm("SHA256withECDSA")
-                .keyDerivationFn("PBKDF2WithHmacSHA256") //produces 256 bit key
-                .pbkdf2Iterations(CryptoParams.PBKDF2_ITERATIONS)
-                .gcmAuthTagLenBits(128)
-                .aesIvLen(12) //12 bytes
-                .iesIvLen(16) //16 bytes
-                .aesKeyLen(128 / 8) //16 bytes
-                .aesGcmSaltLen(4) //4 of 12 bytes
-                .aesGcmNonceLen(8) //8 of 12 bytes
-                .keyAgreementDigester("SHA-256");
-        return builder.build();
+        return createEcParams(256, "secp256k1", "SHA-256", "SHA256withECDSA", 128);
     }
 
     public static CryptoParams createPrime256v1() {
-        CryptoParams.CryptoParamsBuilder builder = new CryptoParams.CryptoParamsBuilder()
-                .signatureSchema("EC") //EC only for Oracle provider
-                .baseKeyLen(256)
-                .defaultCurve("prime256v1")
-                .symCipher("AES/GCM/NoPadding")
-                .asymCipher("AES/GCM/NoPadding")
-                .asymIesCipher("ECIESwithAES-CBC")
-                .digester("SHA-256")
-                .signatureAlgorythm("SHA256withECDSA")
-                .keyDerivationFn("PBKDF2WithHmacSHA256") //produces 256 bit key
-                .pbkdf2Iterations(CryptoParams.PBKDF2_ITERATIONS)
-                .gcmAuthTagLenBits(128)
-                .aesIvLen(12) //12 bytes
-                .iesIvLen(16) //16 bytes
-                .aesKeyLen(128 / 8) //16 bytes
-                .aesGcmSaltLen(4) //4 of 12 bytes
-                .aesGcmNonceLen(8) //8 of 12 bytes
-                .keyAgreementDigester("SHA-256");
-        return builder.build();
+        return createEcParams(256, "prime256v1", "SHA-256", "SHA256withECDSA", 128);
     }
 }

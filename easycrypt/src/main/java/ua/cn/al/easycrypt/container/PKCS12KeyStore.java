@@ -16,17 +16,21 @@
 package ua.cn.al.easycrypt.container;
 
 import ua.cn.al.easycrypt.CryptoConfig;
+import ua.cn.al.easycrypt.CryptoParams;
+import ua.cn.al.easycrypt.impl.CryptoRandom;
 import java.io.File;
 import java.io.FileInputStream;
 import java.io.FileNotFoundException;
 import java.io.FileOutputStream;
 import java.io.IOException;
 import java.io.InputStream;
+import java.io.OutputStream;
 import java.security.Key;
 import java.security.KeyStore;
 import java.security.KeyStoreException;
 import java.security.NoSuchAlgorithmException;
 import java.security.PrivateKey;
+import java.security.SecureRandom;
 import java.security.UnrecoverableKeyException;
 import java.security.cert.Certificate;
 import java.security.cert.CertificateException;
@@ -37,6 +41,8 @@ import java.util.Enumeration;
 import java.util.List;
 import javax.crypto.SecretKey;
 import javax.crypto.spec.SecretKeySpec;
+import org.bouncycastle.asn1.pkcs.PKCSObjectIdentifiers;
+import org.bouncycastle.jcajce.PKCS12StoreParameter;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 
@@ -49,6 +55,8 @@ import org.slf4j.LoggerFactory;
 public class PKCS12KeyStore {
 
     public static final String KEYSTORE_TYPE = "pkcs12";
+    private static final String PROVIDER_KEYSTORE_TYPE = "PKCS12-PBMAC1";
+    private static final SecureRandom RANDOM = CryptoRandom.create();
     private KeyStore keystore;
     List<String> aliases = new ArrayList<>();
     List<Certificate> certificates = new ArrayList<>();
@@ -63,7 +71,7 @@ public class PKCS12KeyStore {
             return false;
         }
         try (InputStream is = new FileInputStream(new File(path))) {
-            KeyStore loaded = KeyStore.getInstance(KEYSTORE_TYPE, CryptoConfig.getProvider());
+            KeyStore loaded = KeyStore.getInstance(PROVIDER_KEYSTORE_TYPE, CryptoConfig.getProvider());
             loaded.load(is, passwordChars(password));
             List<String> loadedAliases = new ArrayList<>();
             List<Certificate> loadedCertificates = new ArrayList<>();
@@ -100,10 +108,10 @@ public class PKCS12KeyStore {
         certificates.clear();
         keystore = null;
         try {
-            KeyStore created = KeyStore.getInstance(KEYSTORE_TYPE, CryptoConfig.getProvider());
+            KeyStore created = KeyStore.getInstance(PROVIDER_KEYSTORE_TYPE, CryptoConfig.getProvider());
             created.load(null, passwordChars(password));
             try (FileOutputStream fos = new FileOutputStream(file)) {
-                created.store(fos, passwordChars(password));
+                store(created, fos, password);
             }
             keystore = created;
         } catch (KeyStoreException | IOException | NoSuchAlgorithmException | CertificateException ex) {
@@ -194,12 +202,26 @@ public class PKCS12KeyStore {
         }
         File file = new File(path);
         try(FileOutputStream fos = new FileOutputStream(file)) {
-            keystore.store(fos, passwordChars(password));
+            store(keystore, fos, password);
             return true;
         } catch ( KeyStoreException | NoSuchAlgorithmException | CertificateException | IOException ex) {
              log.error("Can not dave keystore to file:" + file.getAbsolutePath(), ex);
              return false;
         }
+    }
+
+    private static void store(KeyStore store, OutputStream output, String password)
+            throws KeyStoreException, NoSuchAlgorithmException, CertificateException, IOException {
+        byte[] salt = new byte[32];
+        RANDOM.nextBytes(salt);
+        var mac = PKCS12StoreParameter.pbmac1WithPBKDF2Builder()
+                .setPrf(PKCSObjectIdentifiers.id_hmacWithSHA256)
+                .setMac(PKCSObjectIdentifiers.id_hmacWithSHA256)
+                .setKeySize(32)
+                .setIterationCount(CryptoParams.PBKDF2_ITERATIONS)
+                .setSalt(salt)
+                .build();
+        store.store(PKCS12StoreParameter.builder(output, passwordChars(password)).setMacAlgorithm(mac).build());
     }
 
     /** Null passwords are treated as empty passwords consistently by this wrapper. */

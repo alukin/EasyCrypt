@@ -69,9 +69,9 @@ public class CryptoFactory {
     }
 
     /**
-     * Creates default factory instance that uses CryptoParams.createDefault() to set crypto parameters
+     * Creates a factory with the default settings from {@link CryptoConfig#createDefaultParams()}.
      *
-     * @return CryptoFactory with default parameter set and algorithms (strongest)
+     * @return a factory with the default parameters
      */
     public static CryptoFactory newInstance() {
         return new CryptoFactory(CryptoConfig.createDefaultParams());
@@ -87,33 +87,34 @@ public class CryptoFactory {
     }
 
     /**
-     * Instantiates routines for data encryption data using Elliptic Curves
-     * Diffie-Hellman key agreement and agreed AES-128 or AES-256 encryption. It
-     * is possible to use one-step ECDH using pre-defined keys or 2-step ECDHE
-     * on Ephemeral keys. Ephemeral means that key pairs are created from random
-     * seed on the fly, common key produced from them and then keys being thrown
-     * away. This is most secure scheme but requires 2 step of key exchange
-     *
-     * @return instance of crypto routines with agreed parameters
-     *
+     * Creates the historical EasyCrypt ECDH/ECDHE protocol implementation.
+     * @return an instance for compatibility with that protocol
+     * @deprecated Use {@link #getPostQuantumCryptor()} for new recipient encryption.
      */
+    @Deprecated
     public AsymCryptorDH getAsymCryptorDH() {
         return new AsymJCEECDHImpl(params);
     }
 
     /**
-     * Creates an ECIES cryptor for EC parameters or the legacy single-block
-     * cryptor for RSA parameters. Use {@link #getRsaHybridCryptor()} for new
-     * RSA encryption.
+     * Creates a legacy reader for ECIES or single-block RSA ciphertext,
+     * depending on the factory parameters.
      *
-     * @return the cryptor for the configured parameters
+     * @return a decrypt-only cryptor for the configured legacy format
+     * @deprecated Use {@link #getPostQuantumCryptor()} for new recipient encryption,
+     * or {@link #getRsaHybridCryptor()} for an existing RSA recipient.
      */
+    @Deprecated
     public AsymCryptor getAsymCryptor() throws CryptoNotValidException {
         if ("EC".equals(params.signatureSchema)) {
-            return new AsymJCEIESImpl(params);
-        } else {
-            return new AsymCryptorRSAImpl(params);
+            return new AsymJCEIESImpl(params, false);
         }
+        return new AsymCryptorRSAImpl(params, false);
+    }
+
+    /** Creates the ML-KEM-768 CMS cryptor for new recipient encryption. */
+    public PostQuantumCryptor getPostQuantumCryptor() {
+        return new PostQuantumCryptor();
     }
 
     /**
@@ -126,7 +127,7 @@ public class CryptoFactory {
         if (!"RSA".equals(params.getSignatureSchema())) {
             throw new CryptoNotValidException("Hybrid RSA requires an RSA factory configuration");
         }
-        return new AsymCryptorRSAImpl(params);
+        return new AsymCryptorRSAImpl(params, false);
     }
     
     /**
@@ -141,10 +142,11 @@ public class CryptoFactory {
 
 
     /**
-     * Creates instance of ElGammal procedures
-     *
-     * @return ElGammal procedures instance
+     * Creates the historical ElGamal cryptor.
+     * @return an instance for compatibility with that format
+     * @deprecated Use {@link #getPostQuantumCryptor()} for new recipient encryption.
      */
+    @Deprecated
     public ElGamalCrypto getElGamalCrypto() {
         return new ElGamalCryptoImpl(params);
     }
@@ -217,6 +219,7 @@ public class CryptoFactory {
         return new DigestOutputStream(sink, digest);
     }
 
+    /** Creates a low-level AES-GCM stream. Supply a fresh IV for each encryption with the same key. */
     public CipherOutputStream getCipherOutputStream(OutputStream sink, byte[] IV, byte[] key) throws CryptoNotValidException {
         SymCryptor sc = getSymCryptor();
         sc.setIV(IV);

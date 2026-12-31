@@ -75,11 +75,9 @@ public class CryptoFactoryHelper {
         } else if ("SHA512withRSA".equalsIgnoreCase(sigAlgName)) {
             params = CryptoConfig.createRSAn(8192);
         } else if ("SHA256withECDSA".equalsIgnoreCase(sigAlgName)) {
-            params = CryptoConfig.createSecp256k1();
+            params = CryptoConfig.createPrime256v1();
         } else if ("SHA384withECDSA".equalsIgnoreCase(sigAlgName)) {
-            params = CryptoConfig.createSecp256k1();
-        } else if ("SHA512withECDSA".equalsIgnoreCase(sigAlgName)) {
-            params = CryptoConfig.createSecp521r1(); //it is default
+            params = CryptoConfig.createSecp384r1();
         } else {
             params = CryptoConfig.createDefaultParams();
         }

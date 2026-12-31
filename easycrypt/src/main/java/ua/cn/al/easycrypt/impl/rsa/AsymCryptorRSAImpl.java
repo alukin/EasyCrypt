@@ -22,6 +22,7 @@ import ua.cn.al.easycrypt.RsaHybridCryptor;
 import ua.cn.al.easycrypt.dataformat.AEADCiphered;
 import ua.cn.al.easycrypt.dataformat.AEADPlain;
 import ua.cn.al.easycrypt.impl.AbstractAsymCryptor;
+import ua.cn.al.easycrypt.impl.CryptoRandom;
 import java.nio.ByteBuffer;
 import java.nio.charset.StandardCharsets;
 import java.security.GeneralSecurityException;
@@ -53,10 +54,14 @@ public class AsymCryptorRSAImpl extends AbstractAsymCryptor implements RsaHybrid
     private static final int GCM_TAG_SIZE = 16;
     private static final int MAX_HYBRID_PLAINTEXT_SIZE = 64 * 1024 * 1024;
     private static final String RSA_OAEP = "RSA/ECB/OAEPWithSHA-256AndMGF1Padding";
-    private static final SecureRandom RANDOM = new SecureRandom();
+    private static final SecureRandom RANDOM = CryptoRandom.create();
     
     public AsymCryptorRSAImpl(CryptoParams params) throws CryptoNotValidException {
         super(params);
+    }
+
+    public AsymCryptorRSAImpl(CryptoParams params, boolean legacyEncryptionEnabled) throws CryptoNotValidException {
+        super(params, legacyEncryptionEnabled);
     }
 
     /**
@@ -70,6 +75,7 @@ public class AsymCryptorRSAImpl extends AbstractAsymCryptor implements RsaHybrid
     @Override
     @Deprecated
     public byte[] encrypt(byte[] plain) throws CryptoNotValidException {
+        requireLegacyEncryptionEnabled();
         requirePublicKey();
         if (plain == null || plain.length > rsaModulusBytes() - 11) {
             throw new CryptoNotValidException("Legacy RSA plaintext exceeds the modulusBytes - 11 limit");

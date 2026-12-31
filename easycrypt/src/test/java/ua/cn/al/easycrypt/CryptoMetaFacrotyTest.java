@@ -118,4 +118,17 @@ public class CryptoMetaFacrotyTest {
         Assertions.assertEquals("EC", params_pk.signatureSchema);
     }
 
+    @Test
+    void selectsEcdsaCurvesMatchingTheRequestedHashStrength() {
+        assertEcProfile("SHA256withECDSA", "prime256v1");
+        assertEcProfile("SHA384withECDSA", "secp384r1");
+        assertEcProfile("SHA512withECDSA", "secp521r1");
+    }
+
+    private void assertEcProfile(String signature, String curve) {
+        var params = CryptoFactoryHelper.createFactory(signature).getCryptoParams();
+        Assertions.assertEquals(signature, params.getSignatureAlgorythm());
+        Assertions.assertEquals(curve, params.getDefaultCurve());
+    }
+
 }

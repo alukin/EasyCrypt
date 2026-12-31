@@ -27,7 +27,10 @@ import ua.cn.al.easycrypt.impl.KeyWriterImpl;
 import ua.cn.al.easycrypt.impl.csr.X509CertOperationsImpl;
 import java.io.File;
 import java.io.IOException;
+import java.nio.file.Files;
+import java.nio.file.Path;
 import java.security.KeyPair;
+import java.security.KeyStore;
 import java.security.PrivateKey;
 import java.security.cert.Certificate;
 import java.security.cert.X509Certificate;
@@ -35,9 +38,22 @@ import java.util.ArrayList;
 import java.util.List;
 import java.util.Properties;
 
+import org.bouncycastle.asn1.ASN1OctetString;
+import org.bouncycastle.asn1.ASN1Sequence;
+import org.bouncycastle.asn1.nist.NISTObjectIdentifiers;
+import org.bouncycastle.asn1.pkcs.AuthenticatedSafe;
+import org.bouncycastle.asn1.pkcs.EncryptedData;
+import org.bouncycastle.asn1.pkcs.EncryptedPrivateKeyInfo;
+import org.bouncycastle.asn1.pkcs.PBES2Parameters;
+import org.bouncycastle.asn1.pkcs.PBKDF2Params;
+import org.bouncycastle.asn1.pkcs.PBMAC1Params;
+import org.bouncycastle.asn1.pkcs.PKCSObjectIdentifiers;
+import org.bouncycastle.asn1.pkcs.Pfx;
+import org.bouncycastle.asn1.pkcs.SafeBag;
 import org.junit.jupiter.api.AfterAll;
 import org.junit.jupiter.api.BeforeAll;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.io.TempDir;
 import static org.junit.jupiter.api.Assertions.*;
 
 /**
@@ -123,6 +139,51 @@ public class PKCS12Test {
         PKCS12KeyStore instance = new PKCS12KeyStore();
         assertTrue(instance.openKeyStore(pathToKeyStore, ksPassword));
         assertFalse(instance.save("target", ksPassword));
+    }
+
+    @Test
+    void savesLegacyKeyStoreWithAesAndPbmac1(@TempDir Path directory) throws Exception {
+        var source = new PKCS12KeyStore();
+        assertTrue(source.openKeyStore(pathToKeyStore, ksPassword));
+        var legacy = KeyStore.getInstance("PKCS12-3DES-40RC2", CryptoConfig.getProvider());
+        char[] password = ksPassword.toCharArray();
+        legacy.load(null, password);
+        legacy.setKeyEntry(ksAlias, source.getPrivateKey(ksAlias, pvtKeyPassword), password,
+                new Certificate[]{source.getCertificates().getFirst()});
+        Path oldFile = directory.resolve("legacy.p12");
+        try (var out = Files.newOutputStream(oldFile)) {
+            legacy.store(out, password);
+        }
+
+        assertTrue(source.openKeyStore(oldFile.toString(), ksPassword));
+        Path newFile = directory.resolve("upgraded.p12");
+        assertTrue(source.save(newFile.toString(), ksPassword));
+        var pfx = Pfx.getInstance(Files.readAllBytes(newFile));
+        var mac = pfx.getMacData().getMac().getAlgorithmId();
+        assertEquals(PKCSObjectIdentifiers.id_PBMAC1, mac.getAlgorithm());
+        var params = PBMAC1Params.getInstance(mac.getParameters());
+        var kdf = PBKDF2Params.getInstance(params.getKeyDerivationFunc().getParameters());
+        assertEquals(PKCSObjectIdentifiers.id_hmacWithSHA256, kdf.getPrf().getAlgorithm());
+        assertEquals(CryptoParams.PBKDF2_ITERATIONS, kdf.getIterationCount().intValueExact());
+        assertEquals(32, kdf.getSalt().length);
+        assertEquals(PKCSObjectIdentifiers.id_hmacWithSHA256, params.getMessageAuthScheme().getAlgorithm());
+
+        var safe = AuthenticatedSafe.getInstance(ASN1OctetString.getInstance(pfx.getAuthSafe().getContent()).getOctets());
+        var entries = safe.getContentInfo();
+        var keyBag = SafeBag.getInstance(ASN1Sequence.getInstance(
+                ASN1OctetString.getInstance(entries[0].getContent()).getOctets()).getObjectAt(0));
+        var keyProtection = PBES2Parameters.getInstance(
+                EncryptedPrivateKeyInfo.getInstance(keyBag.getBagValue()).getEncryptionAlgorithm().getParameters());
+        var certProtection = PBES2Parameters.getInstance(
+                EncryptedData.getInstance(entries[1].getContent()).getEncryptionAlgorithm().getParameters());
+        assertEquals(NISTObjectIdentifiers.id_aes256_CBC, keyProtection.getEncryptionScheme().getAlgorithm());
+        assertEquals(NISTObjectIdentifiers.id_aes128_CBC, certProtection.getEncryptionScheme().getAlgorithm());
+
+        var jdk = KeyStore.getInstance("PKCS12", "SUN");
+        try (var input = Files.newInputStream(newFile)) {
+            jdk.load(input, password);
+        }
+        assertArrayEquals(pvtKey, jdk.getKey(ksAlias, password).getEncoded());
     }
 
 

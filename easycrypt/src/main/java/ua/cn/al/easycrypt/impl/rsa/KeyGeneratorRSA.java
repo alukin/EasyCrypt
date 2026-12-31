@@ -60,12 +60,11 @@ public class KeyGeneratorRSA extends AbstractKeyGenerator {
     @Override
     public KeyPair generateKeys() {
         KeyPair pair = null;
-        ECParameterSpec ecSpec = ECNamedCurveTable.getParameterSpec(params.getDefaultCurve());
         try {
             KeyPairGenerator g = getKeyPairGenerator();
-            g.initialize(ecSpec, new SecureRandom());
+            g.initialize(params.getBaseKeyLen(), sr);
             pair = g.generateKeyPair();
-        } catch (NoSuchAlgorithmException | NoSuchProviderException | InvalidAlgorithmParameterException ex) {
+        } catch (NoSuchAlgorithmException | NoSuchProviderException ex) {
             log.error(ex.getMessage());
         }
         return pair;

@@ -27,6 +27,7 @@ import java.security.KeyPair;
 import java.security.PrivateKey;
 import java.security.cert.CertificateException;
 import java.security.cert.X509Certificate;
+import java.security.interfaces.RSAPublicKey;
 import java.nio.ByteBuffer;
 import java.nio.channels.FileChannel;
 import java.nio.file.Files;
@@ -37,6 +38,7 @@ import org.junit.jupiter.api.Test;
 
 import static org.junit.jupiter.api.Assertions.fail;
 import static org.junit.jupiter.api.Assertions.assertArrayEquals;
+import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 import static java.nio.charset.StandardCharsets.UTF_8;
@@ -187,6 +189,7 @@ public class AsymCryptoRSATest extends TestBase {
         CryptoFactory factory = CryptoFactory.newInstance(params);
         AsymCryptor legacy = factory.getAsymCryptor();
         legacy.setKeys(khB);
+        assertThrows(CryptoNotValidException.class, () -> legacy.encrypt(plaintext));
         assertArrayEquals(plaintext, legacy.decrypt(Files.readAllBytes(
                 Path.of("testdata/compat/rsa-pkcs1-v1_5.bin"))));
 
@@ -204,5 +207,17 @@ public class AsymCryptoRSATest extends TestBase {
         RsaHybridCryptor hybrid = CryptoFactory.newInstance(params).getRsaHybridCryptor();
         hybrid.setKeys(new AsymKeysHolder(null, null, generator.generateKeyPair().getPublic()));
         assertThrows(CryptoNotValidException.class, () -> hybrid.encryptHybrid(new byte[1]));
+    }
+
+    @Test
+    void canGenerateRsaKeysForTheHybridFactory() throws Exception {
+        var factory = CryptoFactory.newInstance(CryptoConfig.createRSAn(2048));
+        var keys = factory.getKeyGenerator().generateKeys();
+        var publicKey = (RSAPublicKey) keys.getPublic();
+        assertEquals(2048, publicKey.getModulus().bitLength());
+        var cryptor = factory.getRsaHybridCryptor();
+        cryptor.setKeys(new AsymKeysHolder(publicKey, keys.getPrivate(), publicKey));
+        byte[] plaintext = {1, 2, 3};
+        assertArrayEquals(plaintext, cryptor.decryptHybrid(cryptor.encryptHybrid(plaintext)));
     }
 }

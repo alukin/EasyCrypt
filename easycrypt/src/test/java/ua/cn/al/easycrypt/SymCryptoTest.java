@@ -19,6 +19,7 @@ package ua.cn.al.easycrypt;
 
 import ua.cn.al.easycrypt.dataformat.AEADCiphered;
 import ua.cn.al.easycrypt.dataformat.AEADPlain;
+import ua.cn.al.easycrypt.dataformat.Ciphered;
 import ua.cn.al.easycrypt.impl.ecc.SymJCEImpl;
 import java.io.ByteArrayInputStream;
 import java.io.ByteArrayOutputStream;
@@ -28,7 +29,6 @@ import java.security.SecureRandom;
 import java.util.Arrays;
 import org.junit.jupiter.api.AfterAll;
 import static org.junit.jupiter.api.Assertions.assertArrayEquals;
-import static org.junit.jupiter.api.Assertions.assertNotEquals;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 import static org.junit.jupiter.api.Assertions.fail;
@@ -199,22 +199,52 @@ public class SymCryptoTest extends TestBase {
 
     @Test
     public void testFreshNonceAndRepeatedDecryption() throws Exception {
-        byte[] key = new byte[32];
-        byte[] salt = new byte[4];
-        srand.nextBytes(key);
-        srand.nextBytes(salt);
+        var factory = CryptoFactory.newInstance();
+        byte[] key = factory.getKeyGenerator().generateSymKey();
+        byte[] plaintext = "message".getBytes();
+        var encryptor = factory.getSymCryptor();
+        encryptor.setKey(key);
+        byte[] first = encryptor.encrypt(plaintext);
+        assertArrayEquals(encryptor.getIV(), Ciphered.fromBytes(first).getIV());
+        byte[] firstPrefix = encryptor.getSalt();
 
-        SymCryptor cryptor = new SymJCEImpl(params);
-        cryptor.setKey(key);
-        cryptor.setSalt(salt);
-        byte[] first = cryptor.encrypt("first".getBytes());
-        byte[] firstNonce = cryptor.getNonce();
-        byte[] second = cryptor.encrypt("second".getBytes());
-        assertNotEquals(java.util.Arrays.toString(firstNonce), java.util.Arrays.toString(cryptor.getNonce()));
+        byte[] second = encryptor.encrypt(plaintext);
+        var aead = encryptor.encryptWithAEAData(plaintext, new byte[]{1, 2});
+        assertArrayEquals(encryptor.getIV(), AEADCiphered.fromBytes(aead.toBytes(), params).getIV());
+        assertTrue(!Arrays.equals(firstPrefix, Arrays.copyOf(second, firstPrefix.length))
+                || !Arrays.equals(firstPrefix, encryptor.getSalt()));
 
-        assertArrayEquals("first".getBytes(), cryptor.decrypt(first));
-        assertArrayEquals("first".getBytes(), cryptor.decrypt(first));
-        assertArrayEquals("second".getBytes(), cryptor.decrypt(second));
+        var decryptor = factory.getSymCryptor();
+        decryptor.setKey(key);
+        assertArrayEquals(plaintext, decryptor.decrypt(first));
+        assertArrayEquals(plaintext, decryptor.decrypt(first));
+        assertArrayEquals(plaintext, decryptor.decrypt(second));
+        assertArrayEquals(plaintext, decryptor.decryptWithAEAData(aead.toBytes()).decrypted);
+        first[0] ^= 1;
+        assertThrows(CryptoNotValidException.class, () -> decryptor.decrypt(first));
+    }
+
+    @Test
+    void readsHistoricalMessagesWithImplicitOrExternallyStoredSalt() throws Exception {
+        var factory = CryptoFactory.newInstance();
+        byte[] key = factory.getKeyGenerator().generateSymKey();
+        byte[] plaintext = {3, 5, 7};
+        var writer = factory.getSymCryptor();
+        writer.setKey(key);
+        writer.saltInMessage(false);
+        var reader = factory.getSymCryptor();
+        reader.setKey(key);
+        assertArrayEquals(plaintext, reader.decrypt(writer.encrypt(plaintext)));
+
+        byte[] externalSalt = {1, 2, 3, 4};
+        writer.setSalt(externalSalt);
+        byte[] legacy = writer.encrypt(plaintext);
+        reader.setSalt(externalSalt);
+        assertArrayEquals(plaintext, reader.decrypt(legacy));
+        assertArrayEquals(plaintext, reader.decryptWithAEAData(
+                writer.encryptWithAEAData(plaintext, new byte[]{9}).toBytes()).decrypted);
+        reader.saltInMessage(false);
+        assertArrayEquals(plaintext, reader.decrypt(legacy));
     }
 
 }

@@ -15,20 +15,15 @@
  */
 package ua.cn.al.easycrypt.examples;
 
-import ua.cn.al.easycrypt.AsymCryptor;
 import ua.cn.al.easycrypt.AsymKeysHolder;
+import ua.cn.al.easycrypt.CryptoConfig;
 import ua.cn.al.easycrypt.CryptoFactory;
-import ua.cn.al.easycrypt.CryptoNotValidException;
-import ua.cn.al.easycrypt.CryptoSignature;
-import ua.cn.al.easycrypt.KeyGenerator;
-import java.security.KeyPair;
-import java.util.logging.Level;
-import java.util.logging.Logger;
+import java.security.KeyPairGenerator;
+
+import static java.nio.charset.StandardCharsets.UTF_8;
 
 /**
- * Introduction to FBCrypto: Simple asymmetric encryption with default crypto
- * parameters and integrated encryption schema. It should work for all supported
- * cypto systems
+ * Encrypts to an ML-KEM-768 recipient and verifies the sender's signature.
  *
  * @author Oleksiy Lukin alukin@gmail.com
  */
@@ -37,64 +32,30 @@ public class Introduction {
     /**
      * @param args the command line arguments
      */
-    public static void main(String[] args) {
-        //Create factory with default crypto settings
+    public static void main(String[] args) throws Exception {
         CryptoFactory factory = CryptoFactory.newInstance();
+        var alice = factory.getKeyGenerator().generateKeys();
+        var bob = KeyPairGenerator.getInstance("ML-KEM-768", CryptoConfig.getProvider()).generateKeyPair();
+        var issuer = KeyPairGenerator.getInstance("ML-DSA-65").generateKeyPair();
+        var authority = PostQuantumExample.createIssuerCertificate(issuer);
+        var recipient = PostQuantumExample.issueRecipientCertificate(authority, issuer.getPrivate(),
+                bob.getPublic(), "urn:easycrypt:example:bob");
+        PostQuantumExample.validateTestChain(recipient, authority);
 
-        System.out.println("Using crypto settings: ");
-        System.out.println(factory.getCryptoParams().toString());
+        var cryptor = factory.getPostQuantumCryptor();
+        var signer = factory.getCryptoSiganture();
+        signer.setKeys(new AsymKeysHolder(alice.getPublic(), alice.getPrivate(), null));
+        byte[] envelope = cryptor.encrypt("Hello, Bob! Howdy?".getBytes(UTF_8), recipient);
+        byte[] signature = signer.sign(envelope);
 
-        // Generatee good random key apirs for Alice and Bob
-        KeyGenerator kg = factory.getKeyGenerator();
-        KeyPair alice = kg.generateKeys();
-        KeyPair bob = kg.generateKeys();
-
-        // Put keys (own key pair and other's public key) in holders for each side of communication
-        AsymKeysHolder keysAlice = new AsymKeysHolder(alice.getPublic(), alice.getPrivate(), bob.getPublic());
-// Now Alice has own key pair and Bob's public kay in her keys holder        
-
-        AsymKeysHolder keysBob = new AsymKeysHolder(bob.getPublic(), bob.getPrivate(), alice.getPublic());
-// Now Bob has own key pair and Alice's public kay in his keys holder        
-
-        String plainA = "Hello, Bob! Howdy?";
-        try {
-
-//Prepare Alice's side
-            AsymCryptor cryptorA = factory.getAsymCryptor();
-            cryptorA.setKeys(keysAlice);
-            CryptoSignature signerA = factory.getCryptoSiganture();
-            signerA.setKeys(keysAlice);
-
-//Prepare Bob's side
-            AsymCryptor cryptorB = factory.getAsymCryptor();
-            cryptorB.setKeys(keysBob);
-            CryptoSignature signerB = factory.getCryptoSiganture();
-            signerB.setKeys(keysBob);
-
-// Encrypt for Bob and sign Alice's message
-            byte[] msgA = cryptorA.encrypt(plainA.getBytes());
-            byte[] sinatureA = signerA.sign(msgA);
-// Decrypt and verify signature on Bob's side
-            byte[] pa = cryptorB.decrypt(msgA);
-            boolean sigOK = signerB.verify(msgA, sinatureA);
-// Is everything OK?
-            String planAdecrypted = new String(pa);
-            if (sigOK) {
-                System.out.println("Bob verified Alice's signature sucessfuly.");
-            } else {
-                System.out.println("ERROR in signature check!");
-            }
-            if (plainA.equals(planAdecrypted)) {
-                System.out.println("Bob decryped Alices message and she says:");
-                System.out.println(planAdecrypted);
-            } else {
-                System.out.println("ERROR in message decyprion!");
-            }
-
-        } catch (CryptoNotValidException ex) {
-            Logger.getLogger(Introduction.class.getName()).log(Level.SEVERE, "Something is wrong with keys or other settings!", ex);
+        var verifier = factory.getCryptoSiganture();
+        verifier.setKeys(new AsymKeysHolder(null, null, alice.getPublic()));
+        if (!verifier.verify(envelope, signature)) {
+            throw new IllegalStateException("Could not verify Alice's signature");
         }
-
+        byte[] plaintext = cryptor.decrypt(envelope, recipient, bob.getPrivate());
+        System.out.println("Bob verified Alice's signature and decrypted her message.");
+        System.out.println(new String(plaintext, UTF_8));
     }
 
 }

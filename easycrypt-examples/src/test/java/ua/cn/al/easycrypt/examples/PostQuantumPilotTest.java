@@ -60,7 +60,8 @@ import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
 import ua.cn.al.easycrypt.CryptoConfig;
-import ua.cn.al.easycrypt.impl.cms.PostQuantumCms;
+import ua.cn.al.easycrypt.CryptoFactory;
+import ua.cn.al.easycrypt.CryptoNotValidException;
 
 import static java.nio.charset.StandardCharsets.UTF_8;
 import static org.junit.jupiter.api.Assertions.assertArrayEquals;
@@ -92,11 +93,12 @@ class PostQuantumPilotTest {
         X509Certificate currentCertificate = issue(current, RECIPIENT_URI);
         X509Certificate replacementCertificate = issue(replacement, RECIPIENT_URI);
         Instant now = Instant.now();
+        var cryptor = CryptoFactory.newInstance().getPostQuantumCryptor();
 
         byte[] earlier = "before rotation".getBytes(UTF_8);
         validateRecipient(currentCertificate, RECIPIENT_URI, trustAnchor,
                 issueCrl(1, now.minusSeconds(10), now.plusSeconds(3600), null));
-        byte[] earlierEnvelope = PostQuantumCms.encrypt(earlier, currentCertificate);
+        byte[] earlierEnvelope = cryptor.encrypt(earlier, currentCertificate);
 
         byte[] later = "after rotation".getBytes(UTF_8);
         X509CRL rotationCrl = issueCrl(2, now.minusSeconds(5), now.plusSeconds(3600),
@@ -104,7 +106,9 @@ class PostQuantumPilotTest {
         assertEquals(BasicReason.REVOKED, assertThrows(CertPathValidatorException.class,
                 () -> validateRecipient(currentCertificate, RECIPIENT_URI, trustAnchor, rotationCrl)).getReason());
         validateRecipient(replacementCertificate, RECIPIENT_URI, trustAnchor, rotationCrl);
-        byte[] laterEnvelope = PostQuantumCms.encrypt(later, replacementCertificate);
+        byte[] laterEnvelope = cryptor.encrypt(later, replacementCertificate);
+        assertThrows(CryptoNotValidException.class,
+                () -> cryptor.decrypt(earlierEnvelope, currentCertificate, replacement.getPrivate()));
 
         char[] password = new char[32];
         var random = new SecureRandom();
@@ -128,7 +132,7 @@ class PostQuantumPilotTest {
             KeyStore restored = loadStore(backup, password);
             assertArrayEquals(earlier, decryptStored(earlierEnvelope, restored, "recipient-v1", password));
             assertArrayEquals(later, decryptStored(laterEnvelope, restored, "recipient-v2", password));
-            assertThrows(IllegalArgumentException.class,
+            assertThrows(CryptoNotValidException.class,
                     () -> decryptStored(earlierEnvelope, restored, "recipient-v2", password));
         } finally {
             Arrays.fill(password, '\0');
@@ -185,6 +189,8 @@ class PostQuantumPilotTest {
         var error = assertThrows(CertPathValidatorException.class,
                 () -> validateRecipient(recipient, RECIPIENT_URI, trustAnchor, crl));
         assertEquals("ML-KEM certificates may only permit key encipherment", error.getMessage());
+        var cryptor = CryptoFactory.newInstance().getPostQuantumCryptor();
+        assertThrows(CryptoNotValidException.class, () -> cryptor.encrypt(new byte[1], recipient));
     }
 
     private X509Certificate issue(KeyPair recipient, String recipientUri) throws Exception {
@@ -267,6 +273,6 @@ class PostQuantumPilotTest {
     static byte[] decryptStored(byte[] envelope, KeyStore store, String alias, char[] password) throws Exception {
         X509Certificate certificate = (X509Certificate) store.getCertificate(alias);
         PrivateKey key = (PrivateKey) store.getKey(alias, password);
-        return PostQuantumExample.decrypt(envelope, certificate, key);
+        return CryptoFactory.newInstance().getPostQuantumCryptor().decrypt(envelope, certificate, key);
     }
 }

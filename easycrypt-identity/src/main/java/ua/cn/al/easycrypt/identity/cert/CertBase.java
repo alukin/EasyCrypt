@@ -19,10 +19,13 @@ package ua.cn.al.easycrypt.identity.cert;
 import java.security.PrivateKey;
 import java.security.PublicKey;
 import java.security.GeneralSecurityException;
+import java.security.SecureRandom;
 import java.security.Signature;
+import java.security.interfaces.ECKey;
 import ua.cn.al.easycrypt.CryptoConfig;
 import ua.cn.al.easycrypt.CryptoFactory;
 import ua.cn.al.easycrypt.CryptoParams;
+import ua.cn.al.easycrypt.impl.CryptoRandom;
 
 /**
  * Base class for certificate and CSR
@@ -32,6 +35,7 @@ import ua.cn.al.easycrypt.CryptoParams;
  */
 public class CertBase {
     public static final int ACTOR_ID_LENGTH = 256/8; //32 bytes or 256 bit of Actor ID
+    private static final SecureRandom RANDOM = CryptoRandom.create();
     
     protected PublicKey pubKey = null;
     protected CryptoParams params = CryptoConfig.createDefaultParams();
@@ -50,7 +54,7 @@ public class CertBase {
             String keyAlgorithm = pubKey.getAlgorithm();
             String signatureAlgorithm = switch (keyAlgorithm.toUpperCase(java.util.Locale.ROOT)) {
                 case "RSA" -> "SHA256withRSA";
-                case "EC", "ECDSA" -> "SHA256withECDSA";
+                case "EC", "ECDSA" -> ecSignatureAlgorithm(pubKey);
                 case "ED25519" -> "Ed25519";
                 default -> null;
             };
@@ -58,9 +62,9 @@ public class CertBase {
                 return false;
             }
             byte[] challenge = new byte[32];
-            new java.security.SecureRandom().nextBytes(challenge);
+            RANDOM.nextBytes(challenge);
             Signature signature = Signature.getInstance(signatureAlgorithm);
-            signature.initSign(pvtk);
+            signature.initSign(pvtk, RANDOM);
             signature.update(challenge);
             byte[] signedChallenge = signature.sign();
             signature.initVerify(pubKey);
@@ -73,6 +77,19 @@ public class CertBase {
 
     public PublicKey getPublicKey() {
         return pubKey;
+    }
+
+    private static String ecSignatureAlgorithm(PublicKey key) {
+        if (key instanceof ECKey ec && ec.getParams() != null) {
+            int orderBits = ec.getParams().getOrder().bitLength();
+            if (orderBits >= 512) {
+                return "SHA512withECDSA";
+            }
+            if (orderBits >= 384) {
+                return "SHA384withECDSA";
+            }
+        }
+        return "SHA256withECDSA";
     }
 
     private static String keyFamily(String algorithm) {

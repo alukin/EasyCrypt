@@ -46,17 +46,10 @@ public interface SymCryptor extends Cryptor {
 
     /**
      *
-     * @param IV Initialization vector variable part, 4+8=12 bytes, or salt and
-     * explicit_nonce used to init GCM. So it could be 4 bytes of "fixed"
-     * nonce or full 12 bytes. In case of 4 bytes random 8 bytes generated for
-     * nonce_explicit From RFC 5288: AES-GCM security requires that the counter
-     * is never reused. The IV construction in Section 3 is designed to prevent
-     * counter reuse. Implementers should also understand the practical
-     * considerations of IV handling outlined in Section 9 of [GCM]. In this
-     * class IV is 12 bytes as defined in RFC 5116 struct { opaque salt[4];
-     * opaque nonce_explicit[8]; } GCMNonce; Salt is "fixed" part of IV and
-     * comes with key, nonce_explicit is "variable" part of IV and comes with
-     * message. So IV in this method should be 12 bytes long
+     * Sets the initialization vector used by the low-level cipher. Message
+     * encryption normally generates and stores its own full IV.
+     *
+     * @param IV the configured IV length, 12 bytes by default
      */
     void setIV(byte[] IV);
 
@@ -75,10 +68,10 @@ public interface SymCryptor extends Cryptor {
     void setSalt(byte[] salt);
 
     /**
-     * set 8 bits of variable part of GCM IV
+     * Sets the variable part of the GCM IV for low-level use.
      *
-     * @param explicit_nonce 8 bit array of nounce if explicit_nounce is null
-     * random value is generated
+     * @param explicit_nonce the configured variable part, normally 8 bytes,
+     * or null to generate a fresh IV using the selected message mode
      * @throws ua.cn.al.easycrypt.CryptoNotValidException
      */
     void setNonce(byte[] explicit_nonce) throws CryptoNotValidException;
@@ -96,9 +89,10 @@ public interface SymCryptor extends Cryptor {
     public byte[] getSalt();
     
     /**
-     * Do we save salt in the encrypted message along with explicit nounce (entire IV)
-     * of keep salt separatelly. Default is to put zero bytes instead of real salt.,
-     * @param b saves salt in message prefix along with explicit nounce 
+     * Selects whether the full IV travels in the encrypted message. This is
+     * enabled by default. To read historical messages whose IV prefix was
+     * stored out of band, supply the original prefix via {@link #setSalt(byte[])}.
+     * @param b true for a full transmitted IV, false for the historical mode
      */
     public void saltInMessage(boolean b);
 
@@ -106,7 +100,8 @@ public interface SymCryptor extends Cryptor {
      * Get cipher in encrypt or decrypt mode. Keys should be already set.
      * It is not intended to external use, but may be used if programmers know how 
      * to work with ciphers
-     * @param mode is Chipher.ENCRIPT_MODE or Chipher.DECRYPT_MODE
+     * For encryption, supply a fresh IV for every invocation with the same key.
+     * @param mode Cipher.ENCRYPT_MODE or Cipher.DECRYPT_MODE
      * @return ready to use cipher
      */
     public Cipher getCipher(int mode)throws NoSuchAlgorithmException, NoSuchPaddingException, CryptoNotValidException;

@@ -30,6 +30,7 @@ import java.util.Arrays;
 import lombok.extern.slf4j.Slf4j;
 import ua.cn.al.easycrypt.SymCryptor;
 import ua.cn.al.easycrypt.dataformat.Ciphered;
+import ua.cn.al.easycrypt.impl.CryptoRandom;
 
 /**
  *
@@ -38,17 +39,19 @@ import ua.cn.al.easycrypt.dataformat.Ciphered;
 @Slf4j
 public class SymJCEImpl implements SymCryptor {
 
-    private static final SecureRandom random = new SecureRandom();
-    private boolean saltInMessage = false;
+    private static final SecureRandom random = CryptoRandom.create();
+    private boolean saltInMessage = true;
     private SecretKeySpec symmetricKey;
 
     private final byte[] gcmIV;
+    private final byte[] configuredSalt;
 
     private final CryptoParams params;
 
     public SymJCEImpl(CryptoParams params) {
         this.params = params;
         gcmIV = new byte[params.getAesIvLen()];
+        configuredSalt = new byte[params.getAesGcmSaltLen()];
     }
 
     /**
@@ -70,8 +73,8 @@ public class SymJCEImpl implements SymCryptor {
         if (iv == null || iv.length != gcmIV.length) {
             throw new IllegalArgumentException("IV must be exactly " + gcmIV.length + " bytes");
         }
-        Arrays.fill(gcmIV, (byte) 0);
-        ByteBuffer.wrap(gcmIV).put(iv, 0, gcmIV.length);
+        System.arraycopy(iv, 0, gcmIV, 0, gcmIV.length);
+        System.arraycopy(iv, 0, configuredSalt, 0, configuredSalt.length);
     }
 
     @Override
@@ -84,7 +87,8 @@ public class SymJCEImpl implements SymCryptor {
         if (salt == null || salt.length != params.getAesGcmSaltLen()) {
             throw new IllegalArgumentException("Salt must be exactly " + params.getAesGcmSaltLen() + " bytes");
         }
-        ByteBuffer.wrap(gcmIV).put(salt, 0, params.getAesGcmSaltLen());
+        System.arraycopy(salt, 0, gcmIV, 0, configuredSalt.length);
+        System.arraycopy(salt, 0, configuredSalt, 0, configuredSalt.length);
     }
 
     @Override
@@ -105,6 +109,11 @@ public class SymJCEImpl implements SymCryptor {
     }
 
     private void generateNonce() {
+        if (saltInMessage) {
+            random.nextBytes(gcmIV);
+            return;
+        }
+        System.arraycopy(configuredSalt, 0, gcmIV, 0, configuredSalt.length);
         byte[] nonce = new byte[params.getAesGcmNonceLen()];
         random.nextBytes(nonce);
         ByteBuffer.wrap(gcmIV).position(params.getAesGcmSaltLen()).put(nonce);
@@ -131,7 +140,6 @@ public class SymJCEImpl implements SymCryptor {
             } else {
                 cmsg.setExplicitNonce(getNonce());
             }
-            cmsg.encrypted = encrypted;
             return cmsg.toBytes();
         } catch (ShortBufferException | IllegalBlockSizeException | BadPaddingException
                 | NoSuchAlgorithmException| NoSuchPaddingException  ex) {
@@ -142,25 +150,8 @@ public class SymJCEImpl implements SymCryptor {
 
     @Override
     public byte[] decrypt(byte[] ciphered) throws CryptoNotValidException {
-        try {
-            Ciphered cmsg = Ciphered.fromBytes(ciphered);
-
-            if (saltInMessage) {
-                setIV(cmsg.getIV());
-            } else {
-                setNonce(cmsg.getExplicitNonce());
-            }
-
-            Cipher blockCipherSym = getCipher(Cipher.DECRYPT_MODE);
-            byte[] decrypted = new byte[blockCipherSym.getOutputSize(cmsg.encrypted.length)];
-            int updateSize = blockCipherSym.update(cmsg.encrypted, 0, cmsg.encrypted.length, decrypted);
-            blockCipherSym.doFinal(decrypted, updateSize);
-            return decrypted;
-        } catch (ShortBufferException | IllegalBlockSizeException | BadPaddingException
-              |NoSuchPaddingException | NoSuchAlgorithmException ex) {
-            log.warn("Symmetric decryption error",ex);
-            throw new CryptoNotValidException(ex.getMessage(), ex);
-        }
+        Ciphered cmsg = Ciphered.fromBytes(ciphered);
+        return decryptMessage(cmsg.getIV(), cmsg.encrypted, null);
     }
 
     @Override
@@ -191,26 +182,46 @@ public class SymJCEImpl implements SymCryptor {
 
     @Override
     public AEADPlain decryptWithAEAData(byte[] message) throws CryptoNotValidException {
-        AEADPlain res = new AEADPlain();
         AEADCiphered msg = AEADCiphered.fromBytes(message, params);
-        if (saltInMessage) {
-            setIV(msg.getIV());
-        } else {
-            setNonce(msg.getExplicitNonce());
+        AEADPlain res = new AEADPlain();
+        res.decrypted = decryptMessage(msg.getIV(), msg.encrypted, msg.aatext);
+        res.plain = msg.aatext;
+        res.hmacOk = true;
+        return res;
+    }
+
+    private byte[] decryptMessage(byte[] iv, byte[] encrypted, byte[] aad) throws CryptoNotValidException {
+        if (iv.length != gcmIV.length) {
+            throw new CryptoNotValidException("Unexpected AES-GCM message IV length");
         }
         try {
-            Cipher blockCipherSym = getCipher(Cipher.DECRYPT_MODE);
-            blockCipherSym.updateAAD(msg.aatext);
-            res.decrypted = new byte[blockCipherSym.getOutputSize(msg.encrypted.length)];
-            int updateSize = blockCipherSym.update(msg.encrypted, 0, msg.encrypted.length, res.decrypted);
-            blockCipherSym.doFinal(res.decrypted, updateSize);
-            res.plain = msg.aatext;
-            res.hmacOk = true;
-            return res;
-        } catch (ShortBufferException | IllegalBlockSizeException | BadPaddingException | NoSuchAlgorithmException | NoSuchPaddingException ex) {
-            log.warn("AEAD Decryption error", ex);
-            throw new CryptoNotValidException(ex.getMessage(), ex);
+            System.arraycopy(iv, 0, gcmIV, 0, gcmIV.length);
+            int saltLength = configuredSalt.length;
+            if (saltInMessage) {
+                try {
+                    return authenticate(encrypted, aad);
+                } catch (AEADBadTagException ex) {
+                    byte[] zeroPrefix = new byte[saltLength];
+                    if (Arrays.equals(configuredSalt, zeroPrefix)
+                            || !Arrays.equals(iv, 0, saltLength, zeroPrefix, 0, saltLength)) {
+                        throw ex;
+                    }
+                }
+            }
+            // Historical messages left the separately supplied prefix zeroed in the frame.
+            System.arraycopy(configuredSalt, 0, gcmIV, 0, saltLength);
+            return authenticate(encrypted, aad);
+        } catch (GeneralSecurityException ex) {
+            throw new CryptoNotValidException("AES-GCM decryption or authentication failed", ex);
         }
+    }
+
+    private byte[] authenticate(byte[] encrypted, byte[] aad) throws GeneralSecurityException, CryptoNotValidException {
+        Cipher cipher = getCipher(Cipher.DECRYPT_MODE);
+        if (aad != null) {
+            cipher.updateAAD(aad);
+        }
+        return cipher.doFinal(encrypted);
     }
 
     @Override

@@ -17,6 +17,7 @@ package ua.cn.al.easycrypt.impl.cms;
 
 import java.io.IOException;
 import java.security.PrivateKey;
+import java.security.SecureRandom;
 import java.security.cert.CertificateEncodingException;
 import java.security.cert.X509Certificate;
 import org.bouncycastle.asn1.ASN1Primitive;
@@ -41,13 +42,15 @@ import org.bouncycastle.cms.jcajce.JceKEMAuthEnvelopedRecipient;
 import org.bouncycastle.cms.jcajce.JceKEMRecipientInfoGenerator;
 import org.bouncycastle.operator.OutputAEADEncryptor;
 import ua.cn.al.easycrypt.CryptoConfig;
+import ua.cn.al.easycrypt.impl.CryptoRandom;
 
-/** Internal RFC 9936 profile for the CLI and interoperability pilot. */
+/** Internal RFC 9936 profile shared by the library and CLI. */
 public final class PostQuantumCms {
 
     public static final int MAX_PLAINTEXT_BYTES = 16 * 1024 * 1024;
     public static final int MAX_ENVELOPE_BYTES = MAX_PLAINTEXT_BYTES + 64 * 1024;
     private static final int TAG_BYTES = 16;
+    private static final SecureRandom RANDOM = CryptoRandom.create();
 
     private PostQuantumCms() {
     }
@@ -70,9 +73,11 @@ public final class PostQuantumCms {
         var generator = new CMSAuthEnvelopedDataGenerator();
         generator.addRecipientInfoGenerator(new JceKEMRecipientInfoGenerator(certificate, CMSAlgorithm.AES256_WRAP)
                 .setProvider(bc)
+                .setSecureRandom(RANDOM)
                 .setKDF(CMSAlgorithm.SHA256_HKDF));
         var encryptor = (OutputAEADEncryptor) new JceCMSContentEncryptorBuilder(CMSAlgorithm.AES256_GCM)
                 .setProvider(bc)
+                .setSecureRandom(RANDOM)
                 .build();
         return generator.generate(new CMSProcessableByteArray(plaintext), encryptor).getEncoded();
     }

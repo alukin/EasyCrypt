@@ -37,6 +37,7 @@ import java.security.InvalidKeyException;
 import java.security.NoSuchAlgorithmException;
 import java.security.PrivateKey;
 import java.security.PublicKey;
+import java.security.SecureRandom;
 import java.security.Signature;
 import java.security.SignatureException;
 import java.util.ArrayList;
@@ -51,6 +52,7 @@ import java.util.Objects;
  */
 public class CryptoSignatureImpl implements CryptoSignature {
     private static final Logger log = LoggerFactory.getLogger(CryptoSignatureImpl.class);
+    private static final SecureRandom RANDOM = CryptoRandom.create();
 
     protected PrivateKey privateKey;
     protected PublicKey ourPublicKey;
@@ -83,7 +85,7 @@ public class CryptoSignatureImpl implements CryptoSignature {
     public byte[] sign(byte[] message) throws CryptoNotValidException {
         try {
             signature = Signature.getInstance(params.getSignatureAlgorythm());
-            signature.initSign(privateKey);
+            signature.initSign(privateKey, RANDOM);
             signature.update(message);
             return signature.sign();
         } catch (InvalidKeyException | SignatureException | NoSuchAlgorithmException ex) {

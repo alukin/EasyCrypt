@@ -41,25 +41,16 @@ public class Symmeric {
         System.out.println(factory.getCryptoParams().toString());
         KeyGenerator kg = factory.getKeyGenerator();
         byte[] symKey = kg.generateSymKey();
-        byte[] iv = kg.generateIV();
         try {
 //Prepare side A        
             SymCryptor cryptorA = factory.getSymCryptor();
             cryptorA.setKey(symKey);
-//Same key is OK for each new message but IV must be changed at least partially        
-            cryptorA.setIV(iv);
-//encrypt        
+            // The cryptor generates a fresh IV and includes it in the message.
             String plainA = "Hello, Bob!";
             byte[] msgA = cryptorA.encrypt(plainA.getBytes());
 //Prepare side B        
             SymCryptor cryptorB = factory.getSymCryptor();
             cryptorB.setKey(symKey);
-// We  not set entire IV here but nounce is a part of message
-//so it is enoug just to jet salt
-//            cryptorB.setIV(iv);
-// Seo we set salt only
-              cryptorB.setSalt(cryptorA.getSalt());
-//decypt, side B should know the same key and IV        
             byte[] decr = cryptorB.decrypt(msgA);
             String stringDecr = new String(decr);
             if (plainA.equals(stringDecr)) {

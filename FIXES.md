@@ -50,7 +50,7 @@ Publish only the reusable `easycrypt` and `easycrypt-identity` libraries for pub
 
 ## Phase 2: Make AES-GCM nonce handling safe and predictable
 
-**Status:** Implemented. Symmetric encryption generates a fresh random nonce per operation, decryption loads the message nonce without treating repeated decryptions as reuse, IV accessors copy state, input lengths are validated, and cipher initialization failures are propagated.
+**Status:** Implemented. Symmetric messages and the no-IV wallet save methods generate a full, random 96-bit IV per operation. The message reader accepts the transmitted IV, including repeated decryptions. The wallet layout and historical out-of-band salt reader remain available.
 
 - Separate nonce assignment for encryption from loading a nonce for decryption. Decryption must accept the nonce carried by the message, including repeated decryptions.
 - Ensure encryption obtains a fresh nonce for every operation, or clearly require and validate caller-provided unique nonces. Do not present a comparison with only the current nonce as reuse protection.
@@ -114,9 +114,10 @@ Publish only the reusable `easycrypt` and `easycrypt-identity` libraries for pub
 
 - **Implemented.** `CryptoFactory.decryptAuthenticated` accepts a bounded AES-GCM stream and returns plaintext only after tag verification. The older cipher input stream is deprecated. A compatibility test opens a wallet created with the historical passphrase derivation.
 - **Interoperability verified.** `PostQuantumExample` uses an ML-KEM-768 CMS envelope and an ML-DSA-65 test CA. The opt-in tests verify both envelope directions and both certificate chains with OpenSSL 4.0.4.
-- **Local pilot verified.** `PostQuantumPilotTest` covers recipient identity, PKIX validation with a current signed CRL, PKCS#12 backup restoration, and recipient rotation. The [partner pilot steps](easycrypt-examples/README.md#partner-pilot) define the checks to run with the intended recipients before exposing the CMS profile as a library feature.
+- **Local pilot verified.** `PostQuantumPilotTest` covers recipient identity, PKIX validation with a current signed CRL, PKCS#12 backup restoration, and recipient rotation. Follow the [partner pilot steps](easycrypt-examples/README.md#partner-pilot) when onboarding each recipient.
 - **Hosted dry run verified.** Separate EasyCrypt and OpenSSL runners exchanged public trust material and CMS envelopes through GitHub Actions. Both peers rejected the retired recipient for new encryption and recovered the original payload bytes for both key versions. [Successful GitHub Actions run](https://github.com/alukin/EasyCrypt/actions/runs/52963529236)
 - **Opt-in CLI implemented.** `easycrypt-util cms encrypt` validates recipient identity, the pinned certificate chain, and current issuer CRLs. `cms decrypt` selects a matching PKCS#12 key, including retained keys, and publishes a new output file after authentication. The hosted workflow exercises the packaged CLI against OpenSSL.
+- **Library defaults aligned with NIST guidance.** The public ML-KEM-768 CMS cryptor shares the tested profile and takes a caller-validated recipient certificate. The legacy asymmetric factory path decrypts existing ECIES and raw RSA. New PKCS#8 exports use PBKDF2-HMAC-SHA256. New PKCS#12 writes use AES and PBMAC1. See [cryptographic defaults](easycrypt/README.md#cryptographic-defaults) for the API and compatibility details.
 - **Migration planning.** Preserve the current raw-key wallet readers and externally stored KDF parameters during any future format change. For new key establishment and signatures, prioritize the P-256 transition before 2028 and standalone RSA and P-521 before 2033 under the [NIST transition schedule](https://csrc.nist.gov/projects/crypto-transitions/timelines). Prioritize encryption for data that needs long-term confidentiality.
 
 ## Suggested work sequence

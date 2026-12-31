@@ -23,12 +23,19 @@ import java.io.FileInputStream;
 import java.io.FileNotFoundException;
 import java.io.IOException;
 import java.io.InputStream;
+import java.nio.file.Files;
+import java.nio.file.Path;
 import java.security.KeyPair;
 import java.security.PrivateKey;
 import java.security.PublicKey;
 import java.security.Security;
 import java.security.cert.X509Certificate;
+import org.bouncycastle.asn1.pkcs.PBES2Parameters;
+import org.bouncycastle.asn1.pkcs.PBKDF2Params;
+import org.bouncycastle.asn1.pkcs.PKCSObjectIdentifiers;
 import org.bouncycastle.jce.provider.BouncyCastleProvider;
+import org.bouncycastle.openssl.PEMParser;
+import org.bouncycastle.pkcs.PKCS8EncryptedPrivateKeyInfo;
 import org.junit.jupiter.api.AfterAll;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.Assertions;
@@ -125,5 +132,13 @@ public class KeyReadWriteTest extends TestBase {
          PrivateKey pk = kr.readPrivateKeyPKCS8(is, KEY_PASSWOD);
          Assertions.assertNotNull(pk);
          assertArrayEquals(kp.getPrivate().getEncoded(), pk.getEncoded());
+         try (var pem = new PEMParser(Files.newBufferedReader(Path.of(PVT_KEY_PKCS8_OUT_FILE)))) {
+             var encrypted = (PKCS8EncryptedPrivateKeyInfo) pem.readObject();
+             var params = PBES2Parameters.getInstance(encrypted.getEncryptionAlgorithm().getParameters());
+             var kdf = PBKDF2Params.getInstance(params.getKeyDerivationFunc().getParameters());
+             Assertions.assertEquals(PKCSObjectIdentifiers.id_hmacWithSHA256, kdf.getPrf().getAlgorithm());
+             Assertions.assertEquals(CryptoParams.PBKDF2_ITERATIONS, kdf.getIterationCount().intValueExact());
+             Assertions.assertTrue(kdf.getSalt().length >= CryptoParams.PBKDF2_SALT_LEN_BYTES);
+         }
      }     
 }

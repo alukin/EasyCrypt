@@ -21,10 +21,12 @@ import ua.cn.al.easycrypt.CryptoParams;
 import ua.cn.al.easycrypt.csr.CertSubject;
 import ua.cn.al.easycrypt.csr.CertificateRequestData;
 import ua.cn.al.easycrypt.csr.X509CertOperations;
+import ua.cn.al.easycrypt.impl.CryptoRandom;
 import java.io.IOException;
 import java.math.BigInteger;
 import java.security.KeyPair;
 import java.security.PrivateKey;
+import java.security.SecureRandom;
 import java.security.cert.CertificateException;
 import java.security.cert.X509Certificate;
 import java.util.Date;
@@ -57,6 +59,7 @@ public class X509CertOperationsImpl implements X509CertOperations {
 
     private final CryptoParams params;
     private static final Logger log = LoggerFactory.getLogger(X509CertOperationsImpl.class);
+    private static final SecureRandom RANDOM = CryptoRandom.create();
 
     public X509CertOperationsImpl(CryptoParams params) {
         this.params = params;
@@ -73,7 +76,7 @@ public class X509CertOperationsImpl implements X509CertOperations {
             requestBuilder.addAttribute(PKCSObjectIdentifiers.pkcs_9_at_challengePassword, password);
         }
         try {
-            ContentSigner cs = new JcaContentSignerBuilder(params.getSignatureAlgorythm()).setProvider("BC").build(kp.getPrivate());
+            ContentSigner cs = createSigner(kp.getPrivate());
             certRequest = requestBuilder.build(cs);
         } catch (OperatorCreationException ex) {
             log.error("Can not create content signer", ex);
@@ -97,7 +100,7 @@ public class X509CertOperationsImpl implements X509CertOperations {
             certBuilder.addExtension(exts.getExtension(oid));
         }
         try {
-            ContentSigner cs = new JcaContentSignerBuilder(params.getSignatureAlgorythm()).setProvider("BC").build(kp.getPrivate());
+            ContentSigner cs = createSigner(kp.getPrivate());
             X509CertificateHolder holder = certBuilder.build(cs);
             // convert to JRE certificate
             JcaX509CertificateConverter converter = new JcaX509CertificateConverter();
@@ -154,9 +157,7 @@ public class X509CertOperationsImpl implements X509CertOperations {
                 certBuilder.addExtension(exts.getExtension(oid));
             }
             //TODO: Issuer subj            
-            ContentSigner cs = new JcaContentSignerBuilder(params.getSignatureAlgorythm())
-                    .setProvider(CryptoConfig.getProvider())
-                    .build(caKey);
+            ContentSigner cs = createSigner(caKey);
             X509CertificateHolder holder = certBuilder.build(cs);
             // convert to JRE certificate
             JcaX509CertificateConverter converter = new JcaX509CertificateConverter();
@@ -166,6 +167,13 @@ public class X509CertOperationsImpl implements X509CertOperations {
             log.error("Can not create content signer", ex);
         }
         return cert;
+    }
+
+    private ContentSigner createSigner(PrivateKey key) throws OperatorCreationException {
+        return new JcaContentSignerBuilder(params.getSignatureAlgorythm())
+                .setProvider(CryptoConfig.getProvider())
+                .setSecureRandom(RANDOM)
+                .build(key);
     }
 
 }

@@ -41,8 +41,7 @@ public abstract class AbstractKeyGenerator implements KeyGenerator {
 
     public AbstractKeyGenerator(CryptoParams params) {
         this.params = Objects.requireNonNull(params);
-        sr = new SecureRandom();
-        sr.nextBoolean();
+        sr = CryptoRandom.create();
     }
 
     /**

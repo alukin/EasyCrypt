@@ -17,7 +17,10 @@
 package ua.cn.al.easycrypt.container;
 
 import ua.cn.al.easycrypt.impl.NotRandom;
+import java.io.ByteArrayInputStream;
+import java.io.ByteArrayOutputStream;
 import java.io.FileInputStream;
+import java.util.Arrays;
 import java.util.LinkedHashMap;
 import java.util.Map;
 import org.bouncycastle.util.encoders.Hex;
@@ -126,6 +129,37 @@ public class CryptedWalletTest extends TestBase {
         wallet.openFile("testdata/compat/wallet-legacy.bin", key);
         assertEquals(Map.of("record", "legacy"), wallet.getWallet());
         assertArrayEquals("wallet fixture".getBytes(UTF_8), wallet.getOpenData());
+    }
+
+    @Test
+    void newWalletWritesUseFreshIvPrefixesInTheExistingFormat() throws Exception {
+        byte[] key = new byte[32];
+        var writer = new GenericWallet<>(new LinkedHashMap<>(Map.of("record", "new")));
+        writer.setOpenData(openData);
+        byte[] first = saveWallet(writer, key);
+        byte[] second = saveWallet(writer, key);
+        byte[] third = saveWallet(writer, key);
+        int prefixStart = CryptedContainer.MAGIC_SIZE;
+        int prefixEnd = prefixStart + CryptedContainer.SALT_SIZE;
+        assertArrayEquals(CryptedContainer.FILE_MAGIC, Arrays.copyOf(first, prefixStart));
+        byte[] firstPrefix = Arrays.copyOfRange(first, prefixStart, prefixEnd);
+        assertTrue(!Arrays.equals(firstPrefix, Arrays.copyOfRange(second, prefixStart, prefixEnd))
+                || !Arrays.equals(firstPrefix, Arrays.copyOfRange(third, prefixStart, prefixEnd)));
+        assertArrayEquals(new byte[4], Arrays.copyOfRange(first, prefixEnd, prefixEnd + 4));
+
+        var reader = new GenericWallet<>(new LinkedHashMap<String, String>());
+        reader.readOpenData(new ByteArrayInputStream(first));
+        assertArrayEquals(openData, reader.getOpenData());
+        byte[] publishedIv = reader.getContainerIV();
+        reader.openStream(new ByteArrayInputStream(first), key);
+        assertArrayEquals(publishedIv, reader.getContainerIV());
+        assertEquals(writer.getWallet(), reader.getWallet());
+    }
+
+    private byte[] saveWallet(GenericWallet<?> wallet, byte[] key) throws Exception {
+        var out = new ByteArrayOutputStream();
+        wallet.saveStream(out, key);
+        return out.toByteArray();
     }
 
     /**

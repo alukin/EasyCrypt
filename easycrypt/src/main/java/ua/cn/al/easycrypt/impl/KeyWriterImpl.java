@@ -17,12 +17,12 @@
 package ua.cn.al.easycrypt.impl;
 
 import ua.cn.al.easycrypt.KeyWriter;
+import ua.cn.al.easycrypt.CryptoParams;
 import java.io.FileWriter;
 import java.io.IOException;
 import java.io.StringWriter;
 import java.security.PrivateKey;
 import java.security.PublicKey;
-import java.security.SecureRandom;
 import java.security.cert.CertificateEncodingException;
 import java.security.cert.X509Certificate;
 import org.bouncycastle.openssl.PKCS8Generator;
@@ -141,7 +141,9 @@ public class KeyWriterImpl implements KeyWriter {
         boolean res = false;
         try {
             JceOpenSSLPKCS8EncryptorBuilder encryptorBuilder = new JceOpenSSLPKCS8EncryptorBuilder(PKCS8Generator.AES_256_CBC);
-            encryptorBuilder.setRandom(new SecureRandom());
+            encryptorBuilder.setRandom(CryptoRandom.create());
+            encryptorBuilder.setPRF(PKCS8Generator.PRF_HMACSHA256);
+            encryptorBuilder.setIterationCount(CryptoParams.PBKDF2_ITERATIONS);
             encryptorBuilder.setPassword(password.toCharArray());
             OutputEncryptor encryptor = encryptorBuilder.build();  
             JcaPKCS8Generator generator = new JcaPKCS8Generator(key, encryptor);

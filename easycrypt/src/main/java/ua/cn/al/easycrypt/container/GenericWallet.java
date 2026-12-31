@@ -22,6 +22,7 @@ import ua.cn.al.easycrypt.CryptoFactory;
 import ua.cn.al.easycrypt.CryptoNotValidException;
 import ua.cn.al.easycrypt.CryptoParams;
 import ua.cn.al.easycrypt.Digester;
+import ua.cn.al.easycrypt.impl.CryptoRandom;
 
 import java.io.FileInputStream;
 import java.io.FileNotFoundException;
@@ -40,7 +41,7 @@ import java.util.Objects;
  */
 public class GenericWallet<T> {
 
-    private static final SecureRandom SECURE_RANDOM = new SecureRandom();
+    private static final SecureRandom SECURE_RANDOM = CryptoRandom.create();
     private final ObjectMapper mapper = new ObjectMapper();
     protected T wallet;
     private byte[] openData;
@@ -129,12 +130,30 @@ public class GenericWallet<T> {
         }
     }
 
+    /** Saves a wallet with a fresh, random 96-bit IV. */
+    public void saveFile(String path, byte[] key) throws IOException, CryptoNotValidException {
+        try (FileOutputStream fos = new FileOutputStream(path)) {
+            saveStream(fos, key);
+        }
+    }
+
+    /** Saves a wallet with a fresh, random 96-bit IV. */
+    public void saveStream(OutputStream os, byte[] key) throws IOException, CryptoNotValidException {
+        CryptedContainer c = new CryptedContainer();
+        c.setOpenData(openData);
+        c.save(os, mapper.writeValueAsBytes(wallet), key);
+    }
+
+    /** @deprecated Use {@link #saveFile(String, byte[])} for new wallets. */
+    @Deprecated
     public void saveFile(String path, byte[] key, byte[] IV) throws FileNotFoundException, IOException, JsonProcessingException, CryptoNotValidException {
         try (FileOutputStream fos = new FileOutputStream(path)) {
             saveStream(fos, key, IV);
         }
     }
 
+    /** @deprecated Use {@link #saveStream(OutputStream, byte[])} for new wallets. */
+    @Deprecated
     public void saveStream(OutputStream os, byte[] key, byte[] IV) throws JsonProcessingException, IOException, CryptoNotValidException {
         CryptedContainer c = new CryptedContainer();
         c.setOpenData(openData);

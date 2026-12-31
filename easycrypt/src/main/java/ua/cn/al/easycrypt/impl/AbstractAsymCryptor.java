@@ -42,9 +42,15 @@ public abstract class AbstractAsymCryptor implements AsymCryptor {
     protected Cipher iesCipher;
           
     protected final CryptoParams params;
+    private final boolean legacyEncryptionEnabled;
 
     public AbstractAsymCryptor(CryptoParams params) throws CryptoNotValidException {
+        this(params, true);
+    }
+
+    protected AbstractAsymCryptor(CryptoParams params, boolean legacyEncryptionEnabled) throws CryptoNotValidException {
         this.params = Objects.requireNonNull(params);
+        this.legacyEncryptionEnabled = legacyEncryptionEnabled;
         String cipherSpec=params.getAsymIesCipher();
         try {
            iesCipher =  Cipher.getInstance(cipherSpec);
@@ -59,6 +65,12 @@ public abstract class AbstractAsymCryptor implements AsymCryptor {
 
     public CryptoParams getParams() {
         return params;
+    }
+
+    protected void requireLegacyEncryptionEnabled() throws CryptoNotValidException {
+        if (!legacyEncryptionEnabled) {
+            throw new CryptoNotValidException("Use the ML-KEM cryptor or RSA hybrid cryptor to encrypt new data");
+        }
     }
     
     /**

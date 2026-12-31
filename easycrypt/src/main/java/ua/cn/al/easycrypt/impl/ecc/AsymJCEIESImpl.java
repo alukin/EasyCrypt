@@ -47,8 +47,13 @@ public class AsymJCEIESImpl extends AbstractAsymCryptor implements AsymCryptor {
         super(params);
     }
 
+    public AsymJCEIESImpl(CryptoParams params, boolean legacyEncryptionEnabled) throws CryptoNotValidException {
+        super(params, legacyEncryptionEnabled);
+    }
+
     @Override
     public byte[] encrypt(byte[] plain) throws CryptoNotValidException {
+        requireLegacyEncryptionEnabled();
         try {
             byte[] iv = new byte[params.getIesIvLen()];
             random.nextBytes(iv);

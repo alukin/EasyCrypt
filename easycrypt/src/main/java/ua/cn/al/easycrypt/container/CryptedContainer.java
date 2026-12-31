@@ -50,7 +50,7 @@ public class CryptedContainer {
     private byte[] openData;
     private byte[] IV;
     
-    private final CryptoParams params = CryptoConfig.createSecp521r1();
+    private final CryptoParams params = CryptoConfig.createDefaultParams();
     private final CryptoFactory cryptoFactory =  CryptoFactory.newInstance(params);
 
     /**
@@ -82,8 +82,8 @@ public class CryptedContainer {
     
     private void composeIV(byte[] salt, byte[] nonce){
         IV=new byte[IV_SIZE];
-        System.arraycopy(salt, 0, IV, 0, 4);
-        System.arraycopy(nonce, 0, IV, 4, 8);
+        System.arraycopy(salt, 0, IV, 0, SALT_SIZE);
+        System.arraycopy(nonce, 0, IV, SALT_SIZE, nonce.length);
     }
 
     /**
@@ -98,24 +98,11 @@ public class CryptedContainer {
      * @throws CryptoNotValidException
      */
     public byte[] read(InputStream is, byte[] key) throws IOException, CryptoNotValidException {
-        byte[] magic = new byte[MAGIC_SIZE];
-        is.read(magic);
-        byte[] salt = new byte[SALT_SIZE];
-        is.read(salt);
-        if (Arrays.equals(magic, FILE_MAGIC)) {
-            byte[] data = new byte[MAX_SIZE];
-            int r;
-            int sz = 0;
-            while ((r = is.read(data, sz, MAX_SIZE - sz)) >= 0) {
-                sz = sz + r;
-                if (sz > MAX_SIZE) {
-                    throw new CryptoNotValidException("Maximum size of container exceeded");
-                }
-            }
-            return decrypt(Arrays.copyOf(data, sz), key, salt);
-        } else {
-            throw new CryptoNotValidException("Format error, magic at beginning does not  match");
-        }
+        byte[] data = readPayload(is);
+        SymCryptor symCryptor = cryptoFactory.getSymCryptor();
+        symCryptor.setKey(key);
+        AEADPlain result = symCryptor.decryptWithAEAData(data);
+        return gzipUncompress(result.decrypted);
     }
 
     /**
@@ -127,49 +114,36 @@ public class CryptedContainer {
      * @throws CryptoNotValidException
      */
     public byte[] readOpenDataOnly(InputStream is) throws IOException, CryptoNotValidException {
-        byte[] magic = new byte[MAGIC_SIZE];
-        is.read(magic);
-        byte[] salt = new byte[SALT_SIZE];
-        is.read(salt);
-        if (Arrays.equals(magic, FILE_MAGIC)) {
-            byte[] data = new byte[MAX_SIZE];
-            int r;
-            int sz = 0;
-            while ((r = is.read(data, sz, MAX_SIZE - sz)) >= 0) {
-                sz = sz + r;
-                if (sz > MAX_SIZE) {
-                    throw new CryptoNotValidException("Maximum size of container exceeded");
-                }
-            }
-            AEADCiphered msg = AEADCiphered.fromBytes(Arrays.copyOf(data, sz), params);
-            composeIV(salt,msg.getExplicitNonce());            
-            openData = msg.aatext;
-            return openData;
-        } else {
-            throw new CryptoNotValidException("Format error, magic at beginning does not  match");
+        readPayload(is);
+        return openData;
+    }
+
+    private byte[] readPayload(InputStream is) throws IOException, CryptoNotValidException {
+        byte[] magic = is.readNBytes(MAGIC_SIZE);
+        if (!Arrays.equals(magic, FILE_MAGIC)) {
+            throw new CryptoNotValidException("Invalid encrypted container magic");
         }
-    }
-
-    private byte[] decrypt(byte[] input, byte[] key, byte[] salt) throws CryptoNotValidException, IOException {
-        AEADCiphered msg = AEADCiphered.fromBytes(input, params);
+        byte[] salt = is.readNBytes(SALT_SIZE);
+        if (salt.length != SALT_SIZE) {
+            throw new CryptoNotValidException("Truncated encrypted container IV prefix");
+        }
+        int maxPayload = IV_SIZE + 2 * Integer.BYTES + AEADCiphered.MAX_MSG_SIZE;
+        byte[] data = is.readNBytes(maxPayload + 1);
+        if (data.length > maxPayload) {
+            throw new CryptoNotValidException("Maximum size of container exceeded");
+        }
+        AEADCiphered msg = AEADCiphered.fromBytes(data, params);
+        composeIV(salt, msg.getExplicitNonce());
         openData = msg.aatext;
-        composeIV(salt,msg.getExplicitNonce());
-        SymCryptor symCryptor = cryptoFactory.getSymCryptor();
-        symCryptor.setSalt(salt);
-        symCryptor.setKey(key);
-        AEADPlain a = symCryptor.decryptWithAEAData(input);
-        byte[] uncomp = gzipUncompress(a.decrypted);
-        openData = Arrays.copyOf(a.plain, a.plain.length);
-        return uncomp;
+        System.arraycopy(salt, 0, data, 0, SALT_SIZE);
+        return data;
     }
 
-    private byte[] encrypt(byte[] input, byte[] key, byte[] IV) throws IOException, CryptoNotValidException {
-        byte[] comp = gzipCompress(input);
-        SymCryptor symCryptor = cryptoFactory.getSymCryptor();
-        symCryptor.setIV(IV);
-        symCryptor.setKey(key);
-        AEADCiphered am = symCryptor.encryptWithAEAData(comp, openData);
-        return am.toBytes();
+    /** Saves a container with a fresh, random 96-bit IV. */
+    public void save(OutputStream os, byte[] plain, byte[] key) throws IOException, CryptoNotValidException {
+        SymCryptor cryptor = cryptoFactory.getSymCryptor();
+        cryptor.setKey(key);
+        writeContainer(os, plain, cryptor);
     }
 
     /**
@@ -178,15 +152,29 @@ public class CryptedContainer {
      * @param os output stream
      * @param plain protected data
      * @param key 256 bit (32 bytes) key
-     * @param IV 12 bytes of initialization vector;
+     * @param IV 12-byte initialization vector. The historical format uses its first four bytes.
      * @throws IOException
      * @throws CryptoNotValidException
+     * @deprecated Use {@link #save(OutputStream, byte[], byte[])} for new containers.
      */
+    @Deprecated
     public void save(OutputStream os, byte[] plain, byte[] key, byte[] IV) throws IOException, CryptoNotValidException {
+        SymCryptor cryptor = cryptoFactory.getSymCryptor();
+        cryptor.saltInMessage(false);
+        cryptor.setIV(IV);
+        cryptor.setKey(key);
+        writeContainer(os, plain, cryptor);
+    }
+
+    private void writeContainer(OutputStream os, byte[] plain, SymCryptor cryptor)
+            throws IOException, CryptoNotValidException {
+        AEADCiphered message = cryptor.encryptWithAEAData(gzipCompress(plain), openData);
+        // The container format stores the IV prefix before the AEAD message.
+        message.setExplicitNonce(message.getExplicitNonce());
+        byte[] data = message.toBytes();
         os.write(FILE_MAGIC);
-        os.write(IV, 0, 4); //first 4 bytes is salt, last 8 is nonce
-        byte[] res = encrypt(plain, key, IV);
-        os.write(res);
+        os.write(cryptor.getSalt());
+        os.write(data);
     }
 
     /**

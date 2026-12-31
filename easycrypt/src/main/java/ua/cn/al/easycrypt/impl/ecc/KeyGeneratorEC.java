@@ -63,7 +63,7 @@ public class KeyGeneratorEC extends AbstractKeyGenerator {
         ECParameterSpec ecSpec = ECNamedCurveTable.getParameterSpec(params.getDefaultCurve());
         try {
             KeyPairGenerator g = getKeyPairGenerator();
-            g.initialize(ecSpec, new SecureRandom());
+            g.initialize(ecSpec, sr);
             pair = g.generateKeyPair();
         } catch (NoSuchAlgorithmException | NoSuchProviderException | InvalidAlgorithmParameterException ex) {
             log.error(ex.getMessage());
