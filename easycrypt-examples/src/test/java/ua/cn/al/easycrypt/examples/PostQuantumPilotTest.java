@@ -42,6 +42,7 @@ import java.util.Date;
 import java.util.EnumSet;
 import java.util.List;
 import java.util.Set;
+import javax.security.auth.x500.X500Principal;
 import org.bouncycastle.asn1.nist.NISTObjectIdentifiers;
 import org.bouncycastle.asn1.x500.X500Name;
 import org.bouncycastle.asn1.x509.CRLNumber;
@@ -223,12 +224,6 @@ class PostQuantumPilotTest {
 
     static void validateRecipient(X509Certificate recipient, String expectedUri, X509Certificate issuer,
             X509CRL crl) throws Exception {
-        Date now = new Date();
-        if (crl == null || crl.getThisUpdate().after(now) || crl.getNextUpdate() == null
-                || !crl.getNextUpdate().after(now)) {
-            throw new CertPathValidatorException("A current issuer CRL is required", null, null, -1,
-                    BasicReason.UNDETERMINED_REVOCATION_STATUS);
-        }
         boolean[] keyUsage = recipient.getKeyUsage();
         if (keyUsage == null || keyUsage.length <= KEY_ENCIPHERMENT_BIT || !keyUsage[KEY_ENCIPHERMENT_BIT]) {
             throw new CertPathValidatorException("The recipient certificate must permit key encipherment");
@@ -243,6 +238,27 @@ class PostQuantumPilotTest {
         target.setBasicConstraints(-2);
         target.setSubjectPublicKeyAlgID(NISTObjectIdentifiers.id_alg_ml_kem_768.getId());
         target.addSubjectAlternativeName(GeneralName.uniformResourceIdentifier, expectedUri);
+        validateWithCrl(recipient, target, issuer, crl);
+    }
+
+    static void validateSigningIdentity(X509Certificate signer, X500Principal expectedSubject,
+            X509Certificate issuer, X509CRL crl) throws Exception {
+        var target = new X509CertSelector();
+        target.setSubject(expectedSubject);
+        target.setBasicConstraints(-2);
+        target.setSubjectPublicKeyAlgID(NISTObjectIdentifiers.id_ml_dsa_65.getId());
+        target.setKeyUsage(new boolean[]{true});
+        validateWithCrl(signer, target, issuer, crl);
+    }
+
+    private static void validateWithCrl(X509Certificate certificate, X509CertSelector target,
+            X509Certificate issuer, X509CRL crl) throws Exception {
+        Date now = new Date();
+        if (crl == null || crl.getThisUpdate().after(now) || crl.getNextUpdate() == null
+                || !crl.getNextUpdate().after(now)) {
+            throw new CertPathValidatorException("A current issuer CRL is required", null, null, -1,
+                    BasicReason.UNDETERMINED_REVOCATION_STATUS);
+        }
         var parameters = new PKIXParameters(Set.of(new TrustAnchor(issuer, null)));
         parameters.setDate(now);
         parameters.setTargetCertConstraints(target);
@@ -252,7 +268,7 @@ class PostQuantumPilotTest {
         revocation.setOptions(EnumSet.of(PKIXRevocationChecker.Option.PREFER_CRLS,
                 PKIXRevocationChecker.Option.NO_FALLBACK));
         parameters.addCertPathChecker(revocation);
-        var path = CertificateFactory.getInstance("X.509").generateCertPath(List.of(recipient));
+        var path = CertificateFactory.getInstance("X.509").generateCertPath(List.of(certificate));
         validator.validate(path, parameters);
     }
 

@@ -138,3 +138,11 @@ jobs:
           path: target/hosted-pilot/incoming
       - name: Decrypt EasyCrypt envelopes with the original and rotated OpenSSL keys
         run: bash .github/scripts/post-quantum-openssl.sh receive
+      - uses: actions/setup-java@d1374f8ac74474200d16ef8ecee22c7ae7a51880 # v6.3.0
+        with:
+          distribution: temurin
+          java-version: "25"
+      - name: Verify signing interoperability and signer rotation
+        run: |
+          ./mvnw -B -ntp -pl easycrypt-examples -am test \
+            -Dtest=PostQuantumOpenSslTest -Dsurefire.failIfNoSpecifiedTests=false -Deasycrypt.test.openssl=true

@@ -18,12 +18,15 @@ package ua.cn.al.easycrypt.examples;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.security.KeyPairGenerator;
+import java.security.cert.CertPathValidatorException;
 import java.security.cert.CertificateFactory;
 import java.security.cert.X509Certificate;
+import java.time.Instant;
 import java.util.Date;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.concurrent.TimeUnit;
+import javax.security.auth.x500.X500Principal;
 import org.bouncycastle.asn1.ASN1Primitive;
 import org.bouncycastle.asn1.cms.AuthEnvelopedData;
 import org.bouncycastle.asn1.cms.CMSObjectIdentifiers;
@@ -44,6 +47,7 @@ import ua.cn.al.easycrypt.csr.CertificateRequestData;
 import static org.junit.jupiter.api.Assertions.assertArrayEquals;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertNotNull;
+import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 import static org.junit.jupiter.api.Assertions.fail;
 
@@ -57,7 +61,7 @@ class PostQuantumOpenSslTest {
     Path directory;
 
     @Test
-    void interchangesMlDsaSignaturesAndValidatesTheIssuedCertificate() throws Exception {
+    void interchangesMlDsaSignaturesAndRejectsTheRetiredSigningCertificate() throws Exception {
         var factory = CryptoFactory.newInstance(CryptoConfig.createMlDsa65());
         var rootKeys = factory.getKeyGenerator().generateKeys();
         var signingKeys = factory.getKeyGenerator().generateKeys();
@@ -74,9 +78,31 @@ class PostQuantumOpenSslTest {
         var certificate = certificates.signCert(request, root, rootKeys.getPrivate(), start,
                 new Date(start.getTime() + TimeUnit.HOURS.toMillis(1)));
         assertNotNull(certificate);
-        writeCertificate("root.pem", root);
-        writeCertificate("signer.pem", certificate);
-        openSsl("verify", "-x509_strict", "-check_ss_sig", "-trusted", "root.pem", "signer.pem");
+        var replacementKeys = factory.getKeyGenerator().generateKeys();
+        var replacementRequest = certificates.createX509CertificateRequest(replacementKeys, signerData, false, "");
+        var replacement = certificates.signCert(replacementRequest, root, rootKeys.getPrivate(), start,
+                new Date(start.getTime() + TimeUnit.HOURS.toMillis(1)));
+        assertNotNull(replacement);
+
+        var expectedSigner = new X500Principal("CN=EasyCrypt ML-DSA Test Signer");
+        Instant now = Instant.now();
+        var currentCrl = PostQuantumPilotTest.issueCrl(root, rootKeys.getPrivate(), 1,
+                now.minusSeconds(10), now.plusSeconds(3600), null);
+        var rotationCrl = PostQuantumPilotTest.issueCrl(root, rootKeys.getPrivate(), 2,
+                now.minusSeconds(5), now.plusSeconds(3600), certificate.getSerialNumber());
+        PostQuantumPilotTest.validateSigningIdentity(certificate, expectedSigner, root, currentCrl);
+        assertEquals(CertPathValidatorException.BasicReason.REVOKED, assertThrows(CertPathValidatorException.class,
+                () -> PostQuantumPilotTest.validateSigningIdentity(certificate, expectedSigner, root, rotationCrl)).getReason());
+        PostQuantumPilotTest.validateSigningIdentity(replacement, expectedSigner, root, rotationCrl);
+
+        writePem("root.pem", root);
+        writePem("signer.pem", certificate);
+        writePem("replacement.pem", replacement);
+        writePem("current.crl.pem", currentCrl);
+        writePem("rotation.crl.pem", rotationCrl);
+        verifySigner(true, "current.crl.pem", "signer.pem");
+        assertTrue(verifySigner(false, "rotation.crl.pem", "signer.pem").contains("certificate revoked"));
+        verifySigner(true, "rotation.crl.pem", "replacement.pem");
 
         var signer = factory.getCryptoSiganture();
         signer.setPrivateKey(signingKeys.getPrivate());
@@ -84,6 +110,10 @@ class PostQuantumOpenSslTest {
         Files.write(directory.resolve("java.sig"), signer.sign(PAYLOAD));
         openSsl("pkeyutl", "-verify", "-certin", "-inkey", "signer.pem", "-in", "message.bin",
                 "-sigfile", "java.sig");
+        signer.setPrivateKey(replacementKeys.getPrivate());
+        Files.write(directory.resolve("replacement.sig"), signer.sign(PAYLOAD));
+        openSsl("pkeyutl", "-verify", "-certin", "-inkey", "replacement.pem", "-in", "message.bin",
+                "-sigfile", "replacement.sig");
 
         openSsl("genpkey", "-algorithm", "ML-DSA-65", "-out", "openssl.key");
         openSsl("pkey", "-in", "openssl.key", "-pubout", "-outform", "DER", "-out", "openssl.pub");
@@ -102,8 +132,8 @@ class PostQuantumOpenSslTest {
         var issuerCertificate = PostQuantumExample.createIssuerCertificate(issuer);
         var recipientCertificate = PostQuantumExample.issueRecipientCertificate(
                 issuerCertificate, issuer.getPrivate(), recipient.getPublic(), "urn:easycrypt:interop:recipient");
-        writeCertificate("issuer.pem", issuerCertificate);
-        writeCertificate("recipient.pem", recipientCertificate);
+        writePem("issuer.pem", issuerCertificate);
+        writePem("recipient.pem", recipientCertificate);
 
         openSsl("verify", "-x509_strict", "-check_ss_sig", "-trusted", "issuer.pem", "recipient.pem");
         Files.write(directory.resolve("payload.bin"), PAYLOAD);
@@ -167,13 +197,22 @@ class PostQuantumOpenSslTest {
         }
     }
 
-    private void writeCertificate(String fileName, X509Certificate certificate) throws Exception {
+    private void writePem(String fileName, Object value) throws Exception {
         try (var writer = new JcaPEMWriter(Files.newBufferedWriter(directory.resolve(fileName)))) {
-            writer.writeObject(certificate);
+            writer.writeObject(value);
         }
     }
 
     private void openSsl(String... arguments) throws Exception {
+        openSsl(true, arguments);
+    }
+
+    private String verifySigner(boolean success, String crl, String certificate) throws Exception {
+        return openSsl(success, "verify", "-x509_strict", "-check_ss_sig", "-trusted", "root.pem",
+                "-CRLfile", crl, "-crl_check", certificate);
+    }
+
+    private String openSsl(boolean success, String... arguments) throws Exception {
         var command = new ArrayList<>(List.of("openssl"));
         command.addAll(List.of(arguments));
         Path log = directory.resolve("openssl.log");
@@ -186,8 +225,10 @@ class PostQuantumOpenSslTest {
             process.destroyForcibly();
             fail("OpenSSL command timed out: " + String.join(" ", command));
         }
-        if (process.exitValue() != 0) {
-            fail(String.join(" ", command) + " failed:\n" + Files.readString(log));
+        String result = Files.readString(log);
+        if ((process.exitValue() == 0) != success) {
+            fail(String.join(" ", command) + " returned " + process.exitValue() + ":\n" + result);
         }
+        return result;
     }
 }
